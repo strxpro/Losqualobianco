@@ -15,7 +15,7 @@
 .desk > nav button[aria-current] { background: var(--carta); color: var(--ink); border-radius: 0.5rem 0 0 0.5rem; margin-left: 0.6rem; padding-left: 0.7rem; }
 .desk > nav .out { margin-top: auto; opacity: 0.8; font-size: 1rem; }
 .desk > main { padding: 1.6rem clamp(1rem, 3vw, 2.8rem) 5rem; min-width: 0; }
-.desk section { display: grid; gap: 1.3rem; min-width: 0; }
+.desk section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.3rem; min-width: 0; }
 .desk section > p { max-width: 46em; }
 .strip { background: var(--boa); padding: 0.55rem 0.9rem; border-radius: 0.4rem; font-weight: 560; margin-bottom: 1.4rem; font-size: 0.95rem; }
 .ad-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
@@ -79,8 +79,8 @@
 .sw input:checked { background: #0b7f99; }
 .sw input:checked::after { transform: translateX(1.1rem); }
 .big { font-size: 1.25rem; }
-.two { display: grid; grid-template-columns: 1.15fr 1fr; gap: 2rem clamp(1.5rem, 4vw, 4rem); align-items: start; }
-.two.wide { grid-template-columns: 1.4fr 1fr; }
+.two { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 2rem clamp(1.5rem, 4vw, 4rem); align-items: start; }
+.two.wide { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
 .two > div > p { margin-bottom: 0.9rem; }
 .two h2:not(:first-child) { margin-top: 2rem; }
 .row { display: flex; flex-wrap: wrap; align-items: end; gap: 0.8rem; }
@@ -111,7 +111,7 @@
 .pct input { flex: 1; accent-color: var(--blu); height: 2.4rem; }
 .pct b { font-size: 1.8rem; font-variant-numeric: tabular-nums; min-width: 4.5rem; }
 .langs { display: grid; gap: 0.7rem; margin-bottom: 1rem; }
-.chat { background: #fff; border-radius: 0.8rem; display: grid; grid-template-rows: 1fr auto; height: min(44rem, calc(100svh - 11rem)); min-height: 26rem; overflow: clip; }
+.chat { background: #fff; border-radius: 0.8rem; display: grid; grid-template: 1fr auto / minmax(0, 1fr); height: min(44rem, calc(100svh - 11rem)); min-height: 26rem; overflow: clip; }
 .msgs { overflow-y: auto; padding: 1.2rem; display: flex; flex-direction: column; gap: 0.7rem; align-items: flex-start; }
 .msgs .me, .msgs .it { max-width: 85%; padding: 0.7rem 1rem; border-radius: 0.8rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .msgs .it { background: #e5eef3; border-bottom-left-radius: 0; }
@@ -143,19 +143,23 @@
 .alt { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.5rem 0 0.8rem; font-weight: 640; }
 .alt span { background: #fff; padding: 0.25rem 0.7rem; border-radius: 0.3rem; }
 .del { margin-top: auto; padding: 1.4rem 0 0; color: #a3200f; font-weight: 640; text-decoration: underline; text-underline-offset: 0.25em; }
-.toast { position: fixed; left: 50%; bottom: 1.4rem; transform: translate(-50%, 200%); background: var(--ink); color: #fff; font-weight: 620; padding: 0.8rem 1.4rem; border-radius: 0.6rem; transition: transform 0.45s var(--out); z-index: 90; max-width: 92vw; }
-.toast[data-on] { transform: translate(-50%, 0); }
+.toast { position: fixed; left: 50%; bottom: 1.4rem; transform: translate(-50%, calc(100% + 6rem)); visibility: hidden; background: var(--ink); color: #fff; font-weight: 620; padding: 0.8rem 1.4rem; border-radius: 0.6rem; transition: transform 0.45s var(--out), visibility 0s 0.45s; z-index: 90; max-width: 92vw; }
+.toast[data-on] { transform: translate(-50%, 0); visibility: visible; transition-delay: 0s; }
+.toast:empty { transition: none; }
 @media (max-width: 900px) {
   .desk { grid-template-columns: 1fr; }
   .desk > nav { position: fixed; inset: auto 0 0; top: auto; height: auto; z-index: 40; flex-direction: row; overflow-x: auto; padding: 0; scrollbar-width: none; }
   .desk > nav svg, .desk > nav .out { display: none; }
-  .desk > nav button { padding: 1rem 0.95rem; font-size: 0.98rem; white-space: nowrap; }
-  .desk > nav button[aria-current] { margin: 0.35rem 0; border-radius: 0.4rem; padding: 0.6rem 0.95rem; }
+  .desk > nav button { padding: 1rem 0.72rem; font-size: 0.95rem; white-space: nowrap; }
+  .desk > nav button[aria-current] { margin: 0.35rem 0; border-radius: 0.4rem; padding: 0.6rem 0.72rem; }
   .desk > main { padding-bottom: 7rem; }
-  .two, .two.wide { grid-template-columns: 1fr; }
+  .two, .two.wide { grid-template-columns: minmax(0, 1fr); }
   .runs li { flex-wrap: wrap; }
   .runs li > button:first-child { flex-basis: 100%; grid-template-columns: 2.7rem 1fr auto; }
   .runs .go { margin: -0.3rem 0 0.8rem 3.7rem; }
   .toast { bottom: 4.6rem; }
   .chat { height: calc(100svh - 15rem); }
+  .tariff td { padding-right: 0.25rem; }
+  .tariff label { padding-left: 0.35rem; }
+  .tariff input { min-width: 2.7rem; padding: 0.5rem 0.2rem; }
 }
