@@ -18,7 +18,7 @@ export const POST = (req: Request, ctx: { params: Promise<{ code: string }> }) =
   if (!b) { const e = await guestEmail(), k = e ? await store().booking(code.toUpperCase()) : null; if (k && k.status !== "block" && k.email === e) b = k; }
   if (!b) return json({ error: "notfound" }, 404);
   switch (x.do) {
-    case "peek": return json({ status: expired(b) ? "cancelled" : b.status, day: b.day, start: b.start, holdUntil: b.holdUntil, reviewed: b.reviewed });
+    case "peek": return json({ status: expired(b) ? "cancelled" : b.status, day: b.day, start: b.start, holdUntil: b.holdUntil, due: b.way === "cash" ? 0 : b.deposit, reviewed: b.reviewed });
     case "card": return json({ status: (await verifyCard(b, origin(req))).status });
     case "way": return json({ way: (await setWay(b, x.way)).way });
     case "pay": return json({ status: (await payDeposit(b, origin(req))).status });

@@ -1,10 +1,11 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BOARDING_NAME, BOATS, CONTACT, eur } from "@/lib/fleet";
 import { fill, fmtDay, ppl, type Dict, type Key, type Lang } from "@/lib/i18n";
 import { PH } from "@/lib/photos";
+import { setPasso } from "@/lib/barra";
 import { dropTrip, keepTrip } from "@/lib/memoria";
 import type { Booking } from "@/lib/types";
 import { BoatTop } from "./BoatTop";
@@ -12,7 +13,7 @@ import { askDock } from "./ChatDock";
 import { LivePhoto } from "./LivePhoto";
 import { ping, post } from "./Login";
 import { Logo } from "./Logo";
-import { inDays } from "./MyTrips";
+import { dueOf, inDays, payText } from "./MyTrips";
 import { CardShow } from "./PayCard";
 import { ReviewForm } from "./ReviewForm";
 import { Tx } from "./Tx";
@@ -64,13 +65,19 @@ export function Trip({ lang, d, b, token, expired, can, logged }: { lang: Lang; 
     t(); const i = setInterval(t, 1000); return () => clearInterval(i);
   }, [hold, b.holdUntil, r]);
   // questo telefono si ricorda dell'uscita, così il sito la ripropone fino al giorno della partenza
-  useEffect(() => { if (dead) dropTrip(b.code); else keepTrip({ code: b.code, q: `t=${token}`, day: b.day, start: b.start, boat: b.boat, tour: b.tour, pax: b.pax, status: b.status, holdUntil: b.holdUntil }); }, [dead, token, b.code, b.day, b.start, b.boat, b.tour, b.pax, b.status, b.holdUntil]);
+  useEffect(() => { if (dead) dropTrip(b.code); else keepTrip({ code: b.code, q: `t=${token}`, day: b.day, start: b.start, boat: b.boat, tour: b.tour, pax: b.pax, status: b.status, holdUntil: b.holdUntil, due: dueOf(b) }); }, [dead, token, b]);
   const act = async (body: object) => {
     setBusy(true); setMsg("");
     try { const q = await post(`/api/bookings/${b.code}`, { t: token, ...body }); setBusy(false); if (q.ok) return q.j as Record<string, unknown>; setMsg(q.j.error === "expired" ? d.tr_expired : q.j.error === "taken" ? d.bk_taken : d.bk_net); } catch { setMsg(d.bk_net); }
     setBusy(false); return null;
   };
   const go = async (body: object) => { if (await act(body)) { ping(); setDays(null); setSure(false); r.refresh(); } };
+  // un solo passo da fare: sul telefono il bottone sta nella barra in basso, sul computer nella scheda
+  const cash = b.way === "cash", label = okc ? (cash ? d.pw_ok : d.tr_paid) : payText(d, lang, dueOf(b));
+  const pay = async () => { if (busy || okc) return; if (!(await act({ do: cash ? "card" : "pay" }))) return scrollTo({ top: 0, behavior: "smooth" }); setOkc(true); navigator.vibrate?.([10, 60, 20]); setTimeout(() => { ping(); r.refresh(); scrollTo({ top: 0, behavior: "smooth" }); }, cash ? 1300 : 950); };
+  const run = useRef(pay); useEffect(() => { run.current = pay; });
+  useEffect(() => { setPasso(hold ? { t: label, st: okc ? "ok" : busy ? "busy" : undefined, go: () => void run.current() } : null); }, [hold, label, okc, busy]);
+  useEffect(() => () => setPasso(null), []);
   const inv = async (e: React.FormEvent) => { e.preventDefault(); const n = name.trim(); if (!n || busy) return; if (await act({ do: "invite", name: n })) { setName(""); r.refresh(); } };
   const link = (g: string) => `${location.origin}/${lang}/viaggio/${b.code}?g=${g}`;
   const say = expired ? d.tr_expired : b.status === "hold" ? (b.way === "cash" ? d.pw_cardh : d.tr_hold) : b.status === "weather" ? d.tr_weather : b.status === "cancelled" ? d.tr_cancel : over ? d.tr_done : d.tr_ok;
@@ -78,11 +85,16 @@ export function Trip({ lang, d, b, token, expired, can, logged }: { lang: Lang; 
   return (
     <Frame shot={photoOf(b)} h={say} sub={!dead && !hold && !over ? inDays(b.day, d) : undefined}>
       <div className="trip">
-        {hold && <div className="paybox">{left !== null && <p className="timer" aria-hidden="true">{Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</p>}{b.way === "cash" ? <>
-          <CardShow d={d} ok={okc} /><p className="pw-why">{d.pw_cardp}</p>
-          <button type="button" className="bow" disabled={busy || okc} onClick={async () => { if (await act({ do: "card" })) { setOkc(true); navigator.vibrate?.([10, 60, 20]); setTimeout(() => { ping(); r.refresh(); }, 1300); } }}><span>{d.pw_cardgo}</span></button><p className="fine">{d.pw_carddemo}</p>
-        </> : <><button type="button" className="bow" disabled={busy} onClick={() => go({ do: "pay" })}><span>{d.bk_paydemo} · {eur(b.deposit, lang)}</span></button><p className="fine">{d.bk_demo}</p></>}
-          {can.cash && !okc && <button type="button" className="lnk" disabled={busy} onClick={() => go({ do: "way", way: b.way === "cash" ? "online" : "cash" })}>{b.way === "cash" ? d.pw_sw2 : d.pw_sw}</button>}</div>}
+        {hold && (
+          <div className="paybox">
+            <div className="pb-n">{left !== null && <p className="timer" aria-hidden="true">{Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</p>}{!cash && <p className="pb-e"><span>{d.pay_dep}</span> <b>{eur(b.deposit, lang)}</b></p>}</div>
+            {cash && <><CardShow d={d} ok={okc} /><p className="pw-why">{d.pw_cardp}</p></>}
+            <button type="button" className="bow pb-go" disabled={busy && !okc} data-ok={okc || undefined} onClick={pay}><span>{label}</span></button>
+            {msg && <p className="warn" role="alert">{msg}</p>}
+            <p className="fine">{cash ? d.pw_carddemo : d.pay_demo}</p>
+            {can.cash && <button type="button" className="lnk" style={okc ? { visibility: "hidden" } : undefined} disabled={busy} onClick={() => go({ do: "way", way: cash ? "online" : "cash" })}>{cash ? d.pw_sw2 : d.pw_sw}</button>}
+          </div>
+        )}
         {over && !b.reviewed && !sent && <section className="box" id="commento"><h2>{d.rv_ask}</h2><ReviewForm lang={lang} d={d} trip={trip} name={b.name.split(" ")[0]} done={() => { dropTrip(b.code); setTimeout(() => setSent(true), 4200); }} /></section>}
         {b.status === "weather" && <div className="alts">{b.altDays?.map((x) => <button key={x} type="button" className="bow" disabled={busy} onClick={() => go({ do: "weather", day: x })}><span>{fmtDay(x, lang, { weekday: "long", day: "numeric", month: "long" })}</span></button>)}<button type="button" className="lnk" disabled={busy} onClick={() => go({ do: "weather", day: null })}>{d.tr_refund} ({eur(b.paid, lang)})</button></div>}
         <Pass b={b} d={d} lang={lang} dead={dead} money={<>{b.way === "cash" && !b.paid ? d.pw_ok : <>{d.tr_paid} <b>{eur(b.paid, lang)}</b></>}{over ? null : <br />}{over ? null : <>{b.status === "cancelled" ? (b.refund ? fill(d.gu_refund, { eur: eur(b.refund.due, lang) }) : "") : <>{d.bk_rest} <b>{eur(b.total - (hold && b.way !== "cash" ? b.deposit : b.paid), lang)}</b></>}</>}</>} />
@@ -112,7 +124,7 @@ export function Trip({ lang, d, b, token, expired, can, logged }: { lang: Lang; 
           <section className="box bye">{!sure ? <button type="button" className="lnk" onClick={() => setSure(true)}>{d.gu_cancel}</button> : <><h2>{d.gu_cancel}</h2><p><b>{fill(d.gu_back, { eur: eur(can.back, lang) })}</b> {d.st_c}</p><p className="acts"><button type="button" className="danger" disabled={busy} onClick={() => go({ do: "cancel" })}>{d.gu_sure}</button><button type="button" className="bow sm" onClick={() => setSure(false)}><span>{d.gu_keep}</span></button></p></>}</section>
         )}
         {dead && <div className="acts dk"><Link className="bow" href={`/${lang}/prenota`}><span>{d.tr_new}</span></Link></div>}
-        {msg && <p className="warn" role="alert">{msg}</p>}
+        {msg && !hold && <p className="warn" role="alert">{msg}</p>}
         {logged && <p><Link className="lnk" href={`/${lang}/area`}>{d.gu_all}</Link></p>}
       </div>
     </Frame>

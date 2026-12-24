@@ -7,7 +7,7 @@ import type { BoatId, Status, TourId } from "./types";
  * Niente nome, email o telefono. Se il browser non lascia salvare, vale fino a quando la pagina resta aperta.
  */
 export type Draft = { who: "no" | "yes" | "sk"; pax: number; day: string; boat: BoatId | null; tour: TourId | null; step: string; price: number | null; at: number };
-export type Held = { code: string; q: string; day: string; start: string; boat: BoatId; tour?: TourId; pax: number; status: Status; holdUntil?: string };
+export type Held = { code: string; q: string; day: string; start: string; boat: BoatId; tour?: TourId; pax: number; status: Status; holdUntil?: string; /** da versare adesso; 0 = contanti, si verifica solo la carta */ due?: number };
 type Mem = { draft: Draft | null; trips: Held[] };
 const KEY = "lsb:memoria", WEEKS = 14 * 864e5;
 let ram: Mem | null = null;
