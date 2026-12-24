@@ -1,7 +1,8 @@
 "use client";
 import { useMemo, useRef, useState } from "react";
-import { addDays, BOAT_IDS, BOATS, eur, season, todayRome, TOUR_IDS } from "@/lib/fleet";
+import { addDays, BOARDING_NAME, BOAT_IDS, BOATS, eur, season, todayRome, TOUR_IDS } from "@/lib/fleet";
 import { dict, LANG_NAME, LANGS, type Key, type Lang } from "@/lib/i18n";
+import type { SeaSpot } from "@/app/api/weather/route";
 import type { Unit } from "@/lib/types";
 import { DayPick, Month, type MonthData } from "./DayPick";
 import { type Act, type B, dd, Ico, IT, SEA, Seg, type State, useGet, VERDICT } from "./kit";
@@ -43,6 +44,13 @@ export function Cal({ s, load, open, act, toDay }: { s: State; load: (d: string)
   );
 }
 
+/** Adesso, nei sei punti di imbarco: utile quando un cliente parte da un'altra spiaggia. */
+function Coast() {
+  const { x } = useGet<{ spots: SeaSpot[] | null }>("/api/weather");
+  if (!x?.spots) return null;
+  const f = (n: number | null | undefined, u: string) => (n == null ? "–" : `${n.toLocaleString("it")}${u}`);
+  return <div className="card coast"><h2>Adesso, punto per punto</h2><table><thead><tr><th /><th scope="col">Acqua</th><th scope="col">Onda</th><th scope="col">Vento</th></tr></thead><tbody>{x.spots.map((p) => <tr key={p.id} data-v={p.now?.v ?? undefined}><th scope="row">{BOARDING_NAME[p.id].replace(" di Gallura", "")}</th><td>{f(p.now?.water, "°")}</td><td>{f(p.now?.wave, " m")}</td><td>{f(p.now?.wind, " nodi")}</td></tr>)}</tbody></table><p className="tip2">Previsione Open-Meteo{x.spots[0].now?.at ? ` delle ${x.spots[0].now.at}` : ""}. Aiuta a decidere, non sostituisce il bollettino ufficiale.</p></div>;
+}
 export function SeaDesk({ s, act }: { s: State; act: Act }) {
   const days = [...new Set(s.bookings.filter((b) => b.status === "confirmed").map((b) => b.day))].sort(), [d, setD] = useState(days[0] ?? ""), L = s.bookings.filter((b) => b.day === d && b.status === "confirmed"), W = s.bookings.filter((b) => b.status === "weather");
   const [w, setW] = useState(String(s.settings.windMax)), [h, setH] = useState(String(s.settings.waveMax)), [busy, setBusy] = useState(false);
@@ -51,6 +59,7 @@ export function SeaDesk({ s, act }: { s: State; act: Act }) {
     <section>
       <header className="ad-h"><h1>Mare e vento</h1></header>
       {s.sea ? <div className="seas">{s.sea.map((x) => <div key={x.day} data-v={x.v}><span>{dd(x.day, { weekday: "short", day: "numeric" })}</span><b>{x.wind}</b><small>nodi (raffiche {x.gust})</small>{x.wave != null && <small>onda {x.wave.toFixed(1)} m</small>}<em>{VERDICT[x.v]}</em></div>)}</div> : <p className="tip">Previsioni non raggiungibili adesso. Puoi comunque avvisare i clienti.</p>}
+      <Coast />
       <div className="two">
         <div className="card"><h2>Annullare per maltempo</h2><p>Decidi tu. Il cliente riceve nella sua lingua le date libere più vicine e sceglie: nuova data o rimborso completo.</p>
           {days.length ? <div className="row"><label className="inp"><span>Giorno</span><select value={d} onChange={(e) => setD(e.target.value)}>{days.map((x) => <option key={x} value={x}>{dd(x)}</option>)}</select></label><Sure className="bow" disabled={busy || !L.length} ask={`Scrivere a ${L.length} ${L.length === 1 ? "cliente" : "clienti"} di ${dd(d)}?`} yes="Sì, scrivi" onYes={all}><span>{busy ? "Invio…" : `Avvisa ${L.length} ${L.length === 1 ? "cliente" : "clienti"}`}</span></Sure></div> : <p>Nessuna prenotazione confermata in queste due settimane.</p>}

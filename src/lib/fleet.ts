@@ -61,6 +61,8 @@ export const DEFAULT_UNITS: Unit[] = [
 ];
 
 export const BOARDING = ["concaverde", "caracoli", "marmorata", "portopozzo", "santateresa", "gabbiani"] as const;
+/** I sei punti di imbarco, con le coordinate pubblicate dal cliente sul suo sito. */
+export const PORTS: Record<(typeof BOARDING)[number], { lat: number; lon: number }> = { concaverde: { lat: 41.2179, lon: 9.2801 }, caracoli: { lat: 41.2247, lon: 9.2803 }, marmorata: { lat: 41.2458, lon: 9.237 }, portopozzo: { lat: 41.1949, lon: 9.2715 }, santateresa: { lat: 41.2343, lon: 9.1937 }, gabbiani: { lat: 41.1992, lon: 9.3195 } };
 export const BOARDING_NAME: Record<string, string> = { concaverde: "Conca Verde", caracoli: "Caracoli", marmorata: "La Marmorata", portopozzo: "Porto Pozzo", santateresa: "Santa Teresa di Gallura", gabbiani: "Isola dei Gabbiani" };
 
 export const CONTACT = { phone1: "+39 338 6506631", phone2: "+39 339 1262423", wa: "393386506631", email: "info@losqualobianco.com", addr: "Via Ulisse 1, Conca Verde, 07028 Santa Teresa di Gallura", ig: "https://www.instagram.com/losqualobiancoofficial/", fb: "https://www.facebook.com/losqualobianco.noleggiogommoni/", maps: "https://www.google.com/maps/dir/?api=1&destination=41.2179442,9.2800891" };

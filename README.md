@@ -19,7 +19,7 @@ Bez żadnych kluczy działa wszystko oprócz prawdziwej wysyłki: maile i Telegr
 ## Co jest w środku
 
 - **Rezerwacja** `/pl/prenota`: pięć kroków, zdjęcia klienta, cena na bieżąco, blokada łodzi na 15 minut. Na końcu kod rabatowy i wybór: zaliczka online albo gotówka na pomoście z kartą na potwierdzenie (obie symulowane).
-- **Strona główna**: morze teraz (woda, fala, wiatr, 7 dni), komentarze gości ze zdjęciem, zapis na nowości z potwierdzeniem w e-mailu.
+- **Strona główna**: morze w sześciu miejscach odbioru łodzi (woda, fala, wiatr, powietrze, 7 dni, najspokojniejszy dzień), komentarze gości ze zdjęciem, zapis na nowości z potwierdzeniem w e-mailu.
 - **Strefa gościa** `/pl/area`: logowanie kodem z e-maila, bez hasła. Rezerwacje, zmiana dnia, rezygnacja z wyliczonym zwrotem, wiadomości, zaproszenia dla znajomych (każdy dostaje własny link i nie widzi cen).
 - **Czat** (płetwa na każdej stronie): asystent podaje ceny i wolne łodzie, pokazuje rezerwacje po potwierdzeniu e-maila, a zmianę lub anulowanie robi dopiero po kliknięciu. Jedno kliknięcie przekazuje rozmowę ludziom.
 - **Panel** `/admin`: Home (wpływy, wizyty, rezerwacje, zapełnienie, lista zadań, dzisiejsze rejsy), Messaggi, Flotta (14 dni albo miesiąc, rezerwacja telefoniczna, postój łodzi), Altro: Pagamenti, Clienti, Statistiche, Sconti, Commenti, Novità, ustawienia. Żółta płetwa otwiera asystenta załogi.
@@ -35,6 +35,13 @@ Bez żadnych kluczy działa wszystko oprócz prawdziwej wysyłki: maile i Telegr
    Bez SMTP i bez bazy kod logowania pokazuje się na ekranie: to dobre na demo, nie na prawdziwych klientów.
 3. Na Vercelu podłącz Supabase (`supabase/schema.sql` → SQL Editor; plik można uruchomić ponownie, dodaje tylko to, czego brakuje). Bez bazy serverless gubi rezerwacje między instancjami.
 4. Reszta zmiennych: `.env.example`. Nazwy jak w Spabi2.
+
+## Pogoda i morze
+
+Dane z Open-Meteo dla współrzędnych, które klient podaje na swojej stronie (`PORTS` w `src/lib/fleet.ts`). Bez klucza i bez konta, jedno zapytanie na 15 minut dla wszystkich gości. Szybkie sprawdzenie na serwerze: otwórz `/api/weather`, w `spots` powinno być sześć miejsc z liczbami.
+
+- To prognoza z modelu (siatka kilku kilometrów), nie termometr na plaży: sąsiednie miejsca mogą mieć te same wartości.
+- Darmowe API jest do prób i użytku niekomercyjnego. Strona, która zarabia, potrzebuje płatnego planu: klucz wpisz w `OPEN_METEO_KEY`, reszta zmieni się sama.
 
 ## Telegram + Groq
 
@@ -56,8 +63,10 @@ Bot i panel używają tej samej listy akcji: `src/lib/bot/tools.ts`. Bez `GROQ_A
 | `src/gl/photo.ts` | zdjęcia z falującą wodą i przejściem jak fala |
 | `src/components/ChatDock.tsx`, `Trip.tsx`, `Area.tsx` | czat i strefa gościa |
 | `src/lib/bot/concierge.ts` | asystent klientów i jego narzędzia |
+| `src/components/drag.ts` | gesty: arkusze i czaty chowane palcem w dół, przesuwanie stron panelu na boki |
 | `src/components/admin/`, `src/app/admin/admin.css` | panel Liquid Glass (`Lens.tsx`: pigułka przesuwana palcem, `DayPick.tsx`: włoski kalendarz) |
 | `src/components/SeaNow.tsx`, `Reviews.tsx`, `News.tsx`, `PayCard.tsx` | morze teraz, komentarze, nowości, płatność i kod |
+| `src/lib/meteo.ts`, `src/lib/server/weather.ts` | odczyt pogody i morza, limity bezpieczeństwa |
 | `src/lib/coupon.ts`, `src/lib/server/insight.ts` | zasady kodów, statystyki i klienci |
 | `src/gl/map.ts` | mapa 3D i trasy omijające ląd |
 | `src/lib/fleet.ts` | flota, cennik, sezony |
@@ -78,4 +87,4 @@ Bot i panel używają tej samej listy akcji: `src/lib/bot/tools.ts`. Bez `GROQ_A
 
 ## Prawa
 
-Zdjęcia i logo należą do Lo Squalo Bianco: przed publikacją potrzebna zgoda. Linia brzegowa © OpenStreetMap contributors (ODbL), wysokości: Terrain Tiles. Pogoda: Open-Meteo, przy użyciu komercyjnym wymaga płatnego planu.
+Zdjęcia i logo należą do Lo Squalo Bianco: przed publikacją potrzebna zgoda. Linia brzegowa © OpenStreetMap contributors (ODbL), wysokości: Terrain Tiles. Pogoda: Open-Meteo (CC BY 4.0, podpis z linkiem jest w sekcji).

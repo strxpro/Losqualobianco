@@ -12,7 +12,7 @@ type Chat = { me?: boolean; text: string; pending?: { id: string; items: string[
 /** Assistente della squadra: scrivi o parla, anche in polacco. Prima di cambiare qualcosa chiede sempre conferma. */
 export function Helper({ s, day, open, close, reload, say, openTrip }: { s: State; day: string; open: boolean; close: () => void; reload: () => void; say: (t: string) => void; openTrip: (code: string) => void }) {
   const [c, setC] = useState<Chat[]>([]), [t, setT] = useState(""), [busy, setBusy] = useState(false), [rec, setRec] = useState<MediaRecorder | null>(null), end = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null);
-  useDrag(box, "header", close);
+  useDrag(box, "header", close, true, ".msgs");
   useEffect(() => { end.current?.scrollIntoView({ block: "end", behavior: "smooth" }); }, [c, busy]);
   useScreen(open);
   useEffect(() => { if (!open) return; const k = (e: KeyboardEvent) => { if (e.key === "Escape") close(); }; addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, [open, close]);

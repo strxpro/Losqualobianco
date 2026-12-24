@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { BOATS, CONTACT } from "@/lib/fleet";
 import { dict } from "@/lib/i18n";
 import type { BoatId, ChatLine, Status, Thread } from "@/lib/types";
+import { sink, useDrag } from "../drag";
 import { ago, dd, Ico, LING, type State, useScreen, who } from "./kit";
 
 type View = { t: Thread; lines: ChatLine[]; bookings: { code: string; day: string; boat: BoatId; pax: number; status: Status }[] };
@@ -30,6 +31,9 @@ function Talk({ id, back, openTrip, reload, say, ai }: { id: string; back: () =>
   const load = useCallback(async () => { try { const r = await fetch(`/api/admin/thread?id=${encodeURIComponent(id)}`); if (r.ok) { const j = (await r.json()) as View; setV((o) => (o && o.lines.at(-1)?.id === j.lines.at(-1)?.id && o.t.mode === j.t.mode ? o : j)); } } catch { /* riprova tra poco */ } }, [id]);
   useEffect(() => { void load().then(reload); const i = setInterval(() => { if (!document.hidden) void load(); }, 4000); return () => clearInterval(i); }, [load, reload]);
   useScreen(true);
+  // sul telefono la conversazione è un foglio: si tira giù col dito per chiuderla
+  const box = useRef<HTMLDivElement>(null), out = useCallback(() => sink(box.current, back), [back]), ready = Boolean(v);
+  useDrag(box, "header", out, ready, ".msgs");
   const n = v?.lines.length;
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [n]);
   const post = async (body: object, k: string) => {
@@ -41,13 +45,13 @@ function Talk({ id, back, openTrip, reload, say, ai }: { id: string; back: () =>
   if (!v) return <div className="talk card" aria-busy="true" />;
   const g = dict(v.t.lang), QR: [string, string][] = [["Cosa portare", g.ch_bring], ["Dove siamo", `${CONTACT.addr}\n${CONTACT.maps}`], ["Pagamento", g.ch_pay.replace("{p}", "30")], ["Maltempo", g.ch_sea], ["Annullare", g.st_c]];
   return (
-    <div className="talk card">
-      <header><button type="button" className="rnd" aria-label="Indietro" onClick={back}><Ico n="back" /></button><p><b>{who(v.t)}</b><small>{LING[v.t.lang]}{v.t.email ? `, ${v.t.email}` : ", non ancora verificato"}</small></p>
+    <><i className="veil talk-v" aria-hidden="true" onClick={out} /><div ref={box} className="talk card">
+      <header><i className="grip" /><button type="button" className="rnd" aria-label="Indietro" onClick={out}><Ico n="back" /></button><p><b>{who(v.t)}</b><small>{LING[v.t.lang]}{v.t.email ? `, ${v.t.email}` : ", non ancora verificato"}</small></p>
         <label className="sw" title="Assistente AI"><input type="checkbox" checked={v.t.mode === "ai"} onChange={async (e) => { const j = await post({ do: e.target.checked ? "ai" : "take" }, "mode"); if (j) { setV(j); reload(); } }} /><span>{v.t.mode === "ai" ? "Risponde l'AI" : "Rispondete voi"}</span></label></header>
       {v.bookings.length > 0 && <div className="chips">{v.bookings.map((b) => <button key={b.code} type="button" onClick={() => openTrip(b.code, b.day)}>{dd(b.day, { day: "numeric", month: "short" })}, {BOATS[b.boat].name}, {b.pax} pers.</button>)}</div>}
       <div className="msgs">{v.lines.map((l) => <div key={l.id} className="ln" data-f={l.from}>{FROM[l.from] && <small>{FROM[l.from]}</small>}<p>{l.text}{l.cards?.map((c, i) => "title" in c && <span key={i} className="cd">{c.title}{"sub" in c && c.sub ? `, ${c.sub}` : ""}</span>)}</p></div>)}{it && <div className="ln" data-f="system"><p>In italiano: {it}</p></div>}<div ref={end} /></div>
       <div className="chips">{ai && <button type="button" className="on" disabled={!!busy} onClick={async () => { const j = await post({ do: "draft" }, "draft"); if (j) setT(j.draft); }}><Ico n="pen" />{busy === "draft" ? "Scrivo…" : "Scrivi per me"}</button>}{ai && v.t.lang !== "it" && <button type="button" disabled={!!busy} onClick={async () => { const j = await post({ do: "it" }, "it"); if (j) setIt(j.it); }}>Traduci</button>}{QR.map(([k, x]) => <button key={k} type="button" onClick={() => setT(x)}>{k}</button>)}</div>
       <form onSubmit={(e) => { e.preventDefault(); void send(t); }}><textarea ref={ta} rows={1} value={t} maxLength={2000} placeholder={`Rispondi in ${LING[v.t.lang]}`} aria-label="Risposta" onChange={(e) => setT(e.target.value)} /><button className="rnd on" aria-label="Invia" disabled={!!busy || !t.trim()}><Ico n="up" /></button></form>
-    </div>
+    </div></>
   );
 }

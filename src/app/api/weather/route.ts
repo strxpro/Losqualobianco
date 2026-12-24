@@ -1,10 +1,12 @@
-import { forecast, seaNow, verdict } from "@/lib/server/weather";
+import { coast, verdict, type SeaDay, type Now } from "@/lib/server/weather";
 import { store } from "@/lib/server/store";
 import { guard, json } from "@/lib/server/http";
 
 export const dynamic = "force-dynamic";
+type V = ReturnType<typeof verdict>;
+export type SeaSpot = { id: string; now: (Now & { v: V | null }) | null; days: (SeaDay & { v: V })[] };
+/** Il mare nei sei punti di imbarco, con il giudizio secondo i limiti scelti dalla squadra. */
 export const GET = () => guard(async () => {
-  const [f, s, n] = await Promise.all([forecast(), store().settings(), seaNow()]);
-  const now = n && { ...n, v: n.wind == null ? null : verdict({ day: "", wind: n.wind, gust: 0, dir: 0, wave: n.wave }, s.windMax, s.waveMax) };
-  return json({ now, days: f?.map((d) => ({ ...d, v: verdict(d, s.windMax, s.waveMax) })) ?? null });
+  const [c, s] = await Promise.all([coast(), store().settings()]), v = (x: { wind: number; wave: number | null }) => verdict(x, s.windMax, s.waveMax);
+  return json({ spots: c?.map((p) => ({ id: p.id, now: p.now && { ...p.now, v: p.now.wind == null ? null : v({ wind: p.now.wind, wave: p.now.wave }) }, days: p.days.map((d) => ({ ...d, v: v(d) })) })) ?? null });
 });

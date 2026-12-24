@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Dict, Lang } from "@/lib/i18n";
 import type { ChatCard, ChatLine } from "@/lib/types";
+import { useDrag } from "./drag";
 import { Login, ping, post } from "./Login";
 import { MyTrips } from "./MyTrips";
 
@@ -31,7 +32,8 @@ export function ChatDock({ lang, d }: { lang: Lang; d: Dict }) {
     const first = setTimeout(() => void load(false), 3500);
     return () => { removeEventListener("squalo:chat", f); removeEventListener("squalo:me", me); clearTimeout(first); };
   }, [load, send]);
-  const has = s.lines.length > 0;
+  const has = s.lines.length > 0, shut = useCallback(() => setOpen(false), []);
+  useDrag(box, "header", shut, true, ".dk-b"); // si chiude tirandola giù col dito
   useEffect(() => {
     if (open) void load(true);
     if (!open && !has) return;
@@ -66,7 +68,7 @@ export function ChatDock({ lang, d }: { lang: Lang; d: Dict }) {
       <button ref={fab} type="button" className="fin" data-open={open || undefined} aria-expanded={open} aria-label={d.ch_open} onClick={() => setOpen(true)}><Fin />{s.unread > 0 && <i>{s.unread}</i>}</button>
       <div className="scrim" data-open={open || undefined} onClick={() => setOpen(false)} />
       <div ref={box} className="dock" data-open={open || undefined} inert={!open} role="dialog" aria-label={d.ch_open} tabIndex={-1}>
-        <header>
+        <header><i className="grip" />
           <span className="av"><Fin /></span><p><b>{s.mode === "staff" ? "Lo Squalo Bianco" : d.ch_name}</b><small>{s.mode === "staff" ? d.ch_staff : d.ch_now}</small></p>
           <button type="button" aria-label={d.close} onClick={() => setOpen(false)}><svg className="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
           <div className="seg" data-tab={tab}><button type="button" aria-pressed={tab === "chat"} onClick={() => setTab("chat")}>{d.ch_chat}</button><button type="button" aria-pressed={tab === "mine"} onClick={() => setTab("mine")}>{d.gu_nav}</button></div>

@@ -22,9 +22,9 @@ export function Home({ s, day, setDay, load, open, act, go, talk, collect }: { s
     <section className="today">
       <header className="ad-h"><h1>{hello()}<small>{dd(todayRome(), { weekday: "long", day: "numeric", month: "long" })}</small></h1></header>
       <div className="kpis" data-in={x ? "" : undefined}>
-        <button type="button" className="card kpi k1" onClick={() => go("pay")}><span className="lb">Incassi, 30 giorni</span><span className="mid-n"><Num to={x?.income ?? 0} f={eur} />{x && <Delta a={x.income} b={x.income0} />}</span>{x && <Trend small days={x.days} v={x.cash} f={eur} unit="Incassi" />}</button>
+        <button type="button" className="card kpi k1" onClick={() => go("pay")}><span className="lb">Incassi, 30 giorni</span><span className="mid-n"><Num to={x?.income ?? 0} f={eur} />{x && <Delta a={x.income} b={x.income0} />}</span>{x && <Trend small bars days={x.days} v={x.cash} f={eur} unit="Incassi" />}</button>
         <button type="button" className="card kpi k2" onClick={() => go("stats")}><span className="lb">Visite al sito</span><span className="mid-n"><Num to={x?.funnel[0].v ?? 0} />{x && <Delta a={x.funnel[0].v} b={x.visits0} />}</span>{x && <Trend small days={x.days} v={x.visits} unit="Visite" />}</button>
-        <button type="button" className="card kpi k3" onClick={() => go("stats")}><span className="lb">Prenotazioni</span><span className="mid-n"><Num to={x?.count ?? 0} />{x && <Delta a={x.count} b={x.count0} />}</span>{x && <Trend small days={x.days} v={x.booked} unit="Prenotazioni" />}</button>
+        <button type="button" className="card kpi k3" onClick={() => go("stats")}><span className="lb">Prenotazioni</span><span className="mid-n"><Num to={x?.count ?? 0} />{x && <Delta a={x.count} b={x.count0} />}</span>{x && <Trend small bars days={x.days} v={x.booked} unit="Prenotazioni" />}</button>
         <button type="button" className="card kpi k4" onClick={() => go("cal")}><span className="lb">Flotta piena</span><span className="mid-n"><Num to={x?.full ?? 0} f={(n) => `${n}%`} /></span><Ring p={x?.full ?? 0} />{x && <small>due settimane dal {dd(x.fullFrom, { day: "numeric", month: "short" })}</small>}</button>
       </div>
       {x?.demo && <Demo />}

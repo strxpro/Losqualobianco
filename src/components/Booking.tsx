@@ -16,7 +16,7 @@ import { Tx } from "./Tx";
 type Who = "no" | "yes" | "sk";
 type Step = "who" | "pax" | "day" | "what" | "data";
 const STEPS: Step[] = ["who", "pax", "day", "what", "data"];
-type Init = { code?: string; step?: string; who?: string; pax?: string; day?: string; boat?: string; tour?: string; route?: string };
+type Init = { from?: string; code?: string; step?: string; who?: string; pax?: string; day?: string; boat?: string; tour?: string; route?: string };
 const monthOf = (d: string) => d.slice(0, 7);
 const shift = (m: string, n: number) => { const [y, k] = m.split("-").map(Number); return new Date(Date.UTC(y, k - 1 + n, 15)).toISOString().slice(0, 7); };
 
@@ -30,7 +30,7 @@ export function Booking({ lang, d, first, today, settings, init }: { lang: Lang;
   const [pax, setPax] = useState(Math.min(12, Math.max(1, Number(init.pax) || 4)));
   const [boat, setBoat] = useState<BoatId | null>(ib), [tour, setTour] = useState<TourId>(it ?? "half");
   const [route] = useState(() => (init.route ?? "").split(".").filter((x) => STOPS.some((s) => s.id === x)));
-  const [boarding, setBoarding] = useState("concaverde");
+  const [boarding, setBoarding] = useState<string>((BOARDING as readonly string[]).includes(init.from ?? "") ? init.from! : "concaverde");
   const [f, setF] = useState({ name: "", email: "", phone: "", note: "" }), [ok, setOk] = useState(false), [okL, setOkL] = useState(false);
   const [av, setAv] = useState<Record<string, DayAvail>>({}), [bad, setBad] = useState<string[]>([]), [msg, setMsg] = useState(""), [busy, setBusy] = useState(false);
   const [step, setStep] = useState<Step>(() => { const s = STEPS.indexOf(init.step as Step); return s > 0 && (init.who || it) && (s < 3 || day) ? STEPS[s] : init.who || it ? "pax" : "who"; }), [dir, setDir] = useState(1);
