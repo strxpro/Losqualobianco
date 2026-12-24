@@ -11,7 +11,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   return (
     <>
       <Shell water={false} skipLabel={d.skip} />
-      <main id="main" data-zone="paper" data-dark={settings.bookingOpen || undefined}><Booking lang={lang} d={d} first={nextSeasonDay()} today={todayRome()} settings={settings} init={{ step: one("step"), who: one("who"), pax: one("pax"), day: one("day"), boat: one("boat"), tour: one("tour"), route: one("route") }} /></main>
+      <main id="main" data-zone="paper" data-dark={settings.bookingOpen || undefined}><Booking lang={lang} d={d} first={nextSeasonDay()} today={todayRome()} settings={settings} init={{ code: one("code"), step: one("step"), who: one("who"), pax: one("pax"), day: one("day"), boat: one("boat"), tour: one("tour"), route: one("route") }} /></main>
     </>
   );
 }

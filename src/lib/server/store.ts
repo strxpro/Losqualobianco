@@ -5,8 +5,8 @@ import path from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { addDays, DEFAULT_SETTINGS, DEFAULT_UNITS, todayRome } from "../fleet";
 import { expired } from "../rules";
-import type { Booking, ChatLine, LogEntry, Message, Settings, Thread, Unit } from "../types";
-import { demoBookings } from "./seed";
+import type { Booking, ChatLine, Hits, LogEntry, Message, Settings, Thread, Unit } from "../types";
+import { demoBookings, demoDocs, demoHits } from "./seed";
 
 /**
  * Un solo contratto, due archivi:
@@ -14,6 +14,7 @@ import { demoBookings } from "./seed";
  *  – file .data/db.json (o memoria, se il disco è in sola lettura) per la demo
  */
 export class Conflict extends Error {}
+export type Doc = "coupon" | "review" | "photo" | "sub" | "campaign" | "client";
 export interface Store {
   kind: "supabase" | "file";
   settings(): Promise<Settings>;
@@ -37,6 +38,15 @@ export interface Store {
   addMessage(m: Omit<Message, "id" | "at">): Promise<void>;
   log(limit?: number): Promise<LogEntry[]>;
   addLog(who: string, text: string): Promise<void>;
+  /** Schede semplici: coupon, review, photo, sub, campaign, client. */
+  docs<T>(kind: Doc, limit?: number): Promise<T[]>;
+  doc<T>(kind: Doc, id: string): Promise<T | null>;
+  putDoc(kind: Doc, id: string, data: unknown): Promise<void>;
+  delDoc(kind: Doc, id: string): Promise<void>;
+  /** Prenotazioni che hanno usato un codice sconto. */
+  couponUses(code: string): Promise<Booking[]>;
+  hit(day: string, keys: string[]): Promise<void>;
+  hits(from: string): Promise<Hits>;
   setPending(id: string, data: unknown): Promise<void>;
   takePending<T>(id: string): Promise<T | null>;
 }
@@ -49,7 +59,7 @@ export { expired };
 export const live = (b: Booking) => b.status !== "cancelled" && !expired(b);
 
 // ───────────────────────── file / memoria
-type Db = { settings: Partial<Settings>; units: Unit[]; bookings: Booking[]; messages: Message[]; log: LogEntry[]; pending: Record<string, { at: number; data: unknown }>; threads: Thread[]; lines: ChatLine[] };
+type Db = { settings: Partial<Settings>; units: Unit[]; bookings: Booking[]; messages: Message[]; log: LogEntry[]; pending: Record<string, { at: number; data: unknown }>; threads: Thread[]; lines: ChatLine[]; docs: Record<string, { at: string; data: unknown }>; stats: Record<string, Record<string, number>> };
 const G = globalThis as unknown as { __lsb?: { db: Db | null; queue: Promise<unknown> } };
 G.__lsb ??= { db: null, queue: Promise.resolve() };
 const mem = G.__lsb;
@@ -60,9 +70,9 @@ async function open(): Promise<Db> {
   try {
     mem.db = JSON.parse(await fs.readFile(FILE, "utf8")) as Db;
   } catch {
-    mem.db = { settings: {}, units: structuredClone(DEFAULT_UNITS), bookings: process.env.DEMO_DATA === "0" ? [] : demoBookings(), messages: [], log: [], pending: {}, threads: [], lines: [] };
+    mem.db = { settings: {}, units: structuredClone(DEFAULT_UNITS), bookings: process.env.DEMO_DATA === "0" ? [] : demoBookings(), messages: [], log: [], pending: {}, threads: [], lines: [], docs: process.env.DEMO_DATA === "0" ? {} : demoDocs(), stats: process.env.DEMO_DATA === "0" ? {} : demoHits() };
   }
-  mem.db.pending ??= {}; mem.db.threads ??= []; mem.db.lines ??= [];
+  mem.db.pending ??= {}; mem.db.threads ??= []; mem.db.lines ??= []; mem.db.docs ??= {}; mem.db.stats ??= {};
   return mem.db;
 }
 /** Tutte le scritture passano in coda: due richieste insieme non possono prendere lo stesso gommone. */
@@ -105,6 +115,13 @@ const fileStore: Store = {
   addMessage: (m) => write((d) => { d.messages.push({ ...m, id: uid(), at: new Date().toISOString() }); d.messages = d.messages.slice(-400); }),
   log: async (n = 60) => (await open()).log.slice(-n).reverse(),
   addLog: (who, text) => write((d) => { d.log.push({ who, text, at: new Date().toISOString() }); d.log = d.log.slice(-400); }),
+  docs: async <T,>(k: Doc, n = 500) => Object.entries((await open()).docs).filter(([id]) => id.startsWith(k + ":")).map(([, x]) => x).sort((a, b) => b.at.localeCompare(a.at)).slice(0, n).map((x) => x.data as T),
+  doc: async <T,>(k: Doc, id: string) => ((await open()).docs[`${k}:${id}`]?.data as T) ?? null,
+  putDoc: (k, id, data) => write((d) => { d.docs[`${k}:${id}`] = { at: d.docs[`${k}:${id}`]?.at ?? new Date().toISOString(), data }; }),
+  delDoc: (k, id) => write((d) => { delete d.docs[`${k}:${id}`]; }),
+  couponUses: async (c) => (await open()).bookings.filter((b) => b.discount?.code === c && live(b)),
+  hit: (day, keys) => write((d) => { const s = (d.stats[day] ??= {}); for (const k of keys) s[k] = (s[k] ?? 0) + 1; }),
+  hits: async (from) => Object.entries((await open()).stats).filter(([day]) => day >= from).flatMap(([day, s]) => Object.entries(s).map(([k, n]) => ({ day, k, n }))),
   setPending: (id, data) => write((d) => { for (const k of Object.keys(d.pending)) if (Date.now() - d.pending[k].at > PENDING_TTL) delete d.pending[k]; d.pending[id] = { at: Date.now(), data }; }),
   takePending: <T,>(id: string) => write((d) => { const p = d.pending[id]; delete d.pending[id]; return p && Date.now() - p.at < PENDING_TTL ? (p.data as T) : null; }),
 };
@@ -145,6 +162,13 @@ function supaStore(c: SupabaseClient): Store {
     addMessage: async (m) => { ok(await c.from("lsb_messages").insert({ id: uid(), data: m })); },
     log: async (n = 60) => ok(await c.from("lsb_log").select("at,who,text").order("at", { ascending: false }).limit(n)) as LogEntry[],
     addLog: async (who, text) => { ok(await c.from("lsb_log").insert({ who, text })); },
+    docs: async <T,>(k: Doc, n = 500) => (ok(await c.from("lsb_docs").select("data").eq("kind", k).order("at", { ascending: false }).limit(n)) as { data: T }[]).map((r) => r.data),
+    doc: async <T,>(k: Doc, id: string) => (ok(await c.from("lsb_docs").select("data").eq("kind", k).eq("id", id).maybeSingle()) as { data: T } | null)?.data ?? null,
+    putDoc: async (k, id, data) => { ok(await c.from("lsb_docs").upsert({ kind: k, id, data })); },
+    delDoc: async (k, id) => { ok(await c.from("lsb_docs").delete().eq("kind", k).eq("id", id)); },
+    couponUses: async (code) => (ok(await c.from("lsb_bookings").select("data,status").eq("data->discount->>code", code).neq("status", "cancelled").limit(2000)) as { data: Booking; status: string }[]).map(read).filter(live),
+    hit: async (day, keys) => { ok(await c.rpc("lsb_hit", { d: day, ks: keys })); },
+    hits: async (from) => ok(await c.from("lsb_stats").select("day,k,n").gte("day", from).limit(20000)) as Hits,
     setPending: async (id, data) => { ok(await c.from("lsb_pending").upsert({ id, data, at: new Date().toISOString() })); },
     takePending: async <T,>(id: string) => { const r = ok(await c.from("lsb_pending").delete().eq("id", id).select("data,at")) as { data: T; at: string }[]; return r[0] && Date.now() - Date.parse(r[0].at) < PENDING_TTL ? r[0].data : null; },
   };

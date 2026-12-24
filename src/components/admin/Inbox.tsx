@@ -15,7 +15,7 @@ export function Inbox({ s, id, pick, openTrip, reload, say }: { s: State; id: st
     <section className="inbox" data-open={id ? "" : undefined}>
       <div className="ib-l">
         <header className="ad-h"><h1>Messaggi</h1></header>
-        {wait.length > 0 && <div className="seg" data-tab={all ? "mine" : "chat"}><button type="button" aria-pressed={!all} onClick={() => setAll(false)}>Per voi ({wait.length})</button><button type="button" aria-pressed={all} onClick={() => setAll(true)}>Tutti ({s.threads.length})</button></div>}
+        {wait.length > 0 && <div className="seg" style={{ "--n": 2, "--i": all ? 1 : 0 } as React.CSSProperties}><button type="button" aria-pressed={!all} onClick={() => setAll(false)}>Per voi ({wait.length})</button><button type="button" aria-pressed={all} onClick={() => setAll(true)}>Tutti ({s.threads.length})</button></div>}
         {L.length ? <ul className="card rows">{L.map((t) => <li key={t.id}><button type="button" aria-current={t.id === id || undefined} onClick={() => pick(t.id)}><i className="ava" data-new={t.staffUnread || undefined}>{who(t)[0]}</i><span><b>{who(t)}</b><small>{t.lastFrom === "staff" ? "Voi: " : t.lastFrom === "ai" ? "AI: " : ""}{t.last}</small></span><em>{ago(t.updatedAt)}{t.staffUnread > 0 && <i className="n">{t.staffUnread}</i>}</em></button></li>)}</ul>
           : <div className="card empty"><p>Nessun messaggio. Quando un cliente scrive dalla chat del sito, lo trovi qui.</p></div>}
       </div>

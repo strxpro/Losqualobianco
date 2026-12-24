@@ -1,37 +1,44 @@
 "use client";
 import { useMemo, useRef, useState } from "react";
-import { addDays, BOAT_IDS, BOATS, season, TOUR_IDS } from "@/lib/fleet";
+import { addDays, BOAT_IDS, BOATS, eur, season, todayRome, TOUR_IDS } from "@/lib/fleet";
 import { dict, LANG_NAME, LANGS, type Key, type Lang } from "@/lib/i18n";
 import type { Unit } from "@/lib/types";
-import { type Act, type B, dd, Ico, IT, SEA, type State, VERDICT } from "./kit";
-import { Block } from "./Sheet";
+import { DayPick, Month, type MonthData } from "./DayPick";
+import { type Act, type B, dd, Ico, IT, SEA, Seg, type State, useGet, VERDICT } from "./kit";
+import { Slot } from "./Sheet";
 import { Sure } from "./Sure";
 
 export function Nav14({ from, load }: { from: string; load: (d: string) => void }) {
-  return <div className="nav14"><button type="button" className="rnd" aria-label="Due settimane prima" onClick={() => load(addDays(from, -14))}><Ico n="back" /></button><label className="rnd"><span className="sr">Vai al giorno</span><Ico n="cal" /><input type="date" value={from} onChange={(e) => e.target.value && load(e.target.value)} /></label><button type="button" className="rnd" aria-label="Due settimane dopo" onClick={() => load(addDays(from, 14))}><Ico n="next" /></button></div>;
+  return <div className="nav14"><button type="button" className="rnd" aria-label="Due settimane prima" onClick={() => load(addDays(from, -14))}><Ico n="back" /></button><DayPick className="rnd" label="Vai al giorno" value={from} set={load}><Ico n="cal" /></DayPick><button type="button" className="rnd" aria-label="Due settimane dopo" onClick={() => load(addDays(from, 14))}><Ico n="next" /></button></div>;
 }
-export function Cal({ s, load, open, act }: { s: State; load: (d: string) => void; open: (c: string) => void; act: Act }) {
-  const days = Array.from({ length: 14 }, (_, i) => addDays(s.from, i)), drag = useRef<B | null>(null), [over, setOver] = useState(""), [hole, setHole] = useState<{ u: Unit; d: string } | null>(null);
-  const at = useMemo(() => new Map(s.bookings.map((b) => [b.unitId + b.day, b])), [s.bookings]);
+/** Flotta: due settimane barca per barca, oppure il mese intero a colpo d'occhio. */
+export function Cal({ s, load, open, act, toDay }: { s: State; load: (d: string) => void; open: (c: string) => void; act: Act; toDay: (d: string) => void }) {
+  const days = Array.from({ length: 14 }, (_, i) => addDays(s.from, i)), drag = useRef<B | null>(null), [over, setOver] = useState(""), [hole, setHole] = useState<{ u: string; d: string } | null>(null), [view, setView] = useState<"two" | "month">("two"), [md, setMd] = useState(s.from);
+  const at = useMemo(() => new Map(s.bookings.map((b) => [b.unitId + b.day, b])), [s.bookings]), { x: mo } = useGet<MonthData>(`/api/admin/month?m=${md.slice(0, 7)}`), q = mo?.days[md], free = q && q.open ? Math.max(0, mo.units - q.n - q.stop) : 0;
   const drop = (u: Unit, d: string) => { const b = drag.current; setOver(""); drag.current = null; if (!b || (b.unitId === u.id && b.day === d)) return; void act({ do: "move", code: b.code, day: d, unit: u.id }, `${b.name}: ${u.name}, ${dd(d, { day: "numeric", month: "short" })}`); };
+  const first = () => { const t = todayRome(); for (const d of days) if (d >= t && season(d)) for (const u of s.units) if (u.active && !at.has(u.id + d)) return { u: u.id, d }; return { u: s.units.find((u) => u.active)?.id ?? s.units[0].id, d: days.find((d) => d >= t && season(d)) ?? s.from }; };
   return (
     <section>
-      <header className="ad-h"><h1>Flotta<small>{dd(s.from, { day: "numeric", month: "long" })} – {dd(days[13], { day: "numeric", month: "long" })}</small></h1><Nav14 from={s.from} load={load} /></header>
-      <p className="tip"><span className="mouse">Trascina una prenotazione per spostarla.</span><span className="touch">Tocca una prenotazione per aprirla o spostarla.</span> Una casella vuota: per fermare il gommone.</p>
+      <header className="ad-h"><h1>Flotta{view === "two" && <small>{dd(s.from, { day: "numeric", month: "long" })} – {dd(days[13], { day: "numeric", month: "long" })}</small>}</h1>{view === "two" ? <Nav14 from={s.from} load={load} /> : null}</header>
+      <div className="row calb"><Seg label="Vista" v={view} set={setView} L={[["two", "14 giorni"], ["month", "Mese"]]} /><button type="button" className="bow" onClick={() => setHole(first())}><Ico n="plus" /><span>Prenota</span></button></div>
+      {view === "month" ? <><div className="card big"><Month value={md} pick={setMd} /></div>
+        <div className="card big mday"><h2>{dd(md, { weekday: "long", day: "numeric", month: "long" })}</h2>{q && (q.open ? <div className="trio in3"><p><b>{q.n}</b>{q.n === 1 ? "uscita" : "uscite"}</p><p><b>{free}</b>{free === 1 ? "libero" : "liberi"}</p><p><b>{eur(q.due)}</b>da incassare</p></div> : <p>Fuori stagione.</p>)}<div className="row"><button type="button" className="cta" onClick={() => toDay(md)}>Apri il giorno</button><button type="button" className="btn" onClick={() => { load(md); setView("two"); }}>Vedi le barche</button></div></div></>
+      : <>
+      <p className="tip"><span className="mouse">Trascina una prenotazione per spostarla.</span><span className="touch">Tocca una prenotazione per aprirla o spostarla.</span> Una casella vuota: per prenotare al telefono o fermare il gommone.</p>
       <div className="gantt card" role="region" aria-label="Calendario flotta" tabIndex={0}>
         <table>
           <thead><tr><th />{days.map((d) => <th key={d} scope="col" data-se={season(d) ?? undefined} data-we={[0, 6].includes(new Date(d + "T12:00:00Z").getUTCDay()) || undefined}>{dd(d, { weekday: "short" })}<b>{+d.slice(8)}</b></th>)}</tr></thead>
           <tbody>{s.units.map((u) => <tr key={u.id} data-off={!u.active || undefined}><th scope="row"><b>{u.id}</b><span>{u.name}</span></th>{days.map((d) => { const b = at.get(u.id + d), can = drag.current?.boat === u.boat; return (
             <td key={d} data-over={over === u.id + d || undefined} onDragOver={(e) => { if (can && !b) { e.preventDefault(); if (over !== u.id + d) setOver(u.id + d); } }} onDrop={() => drop(u, d)}>
-              {b ? <button type="button" className="blk" data-st={b.status} draggable={["confirmed", "weather"].includes(b.status)} onDragStart={(e) => { drag.current = b; e.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => { drag.current = null; setOver(""); }} title={`${b.name}, ${b.pax} pers.`} onClick={() => open(b.code)}>{b.status === "block" ? "×" : b.pax}</button>
-                : <button type="button" className="hole" disabled={!u.active || !season(d)} aria-label={`Blocca ${u.name} ${dd(d)}`} onClick={() => setHole({ u, d })} />}
+              {b ? <button type="button" className="blk" data-st={b.status} data-due={["confirmed", "out", "done"].includes(b.status) && b.paid < b.total && b.way === "cash" ? "" : undefined} draggable={["confirmed", "weather"].includes(b.status)} onDragStart={(e) => { drag.current = b; e.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => { drag.current = null; setOver(""); }} title={`${b.name}, ${b.pax} pers.`} onClick={() => open(b.code)}>{b.status === "block" ? "×" : b.pax}</button>
+                : <button type="button" className="hole" disabled={!u.active || !season(d) || d < todayRome()} aria-label={`${u.name} libero ${dd(d)}: prenota o ferma`} onClick={() => setHole({ u: u.id, d })} />}
             </td>); })}</tr>)}</tbody>
         </table>
       </div>
-      <p className="keys">Il numero è quante persone salgono.<span data-st="confirmed">confermata</span><span data-st="hold">in attesa di acconto</span><span data-st="weather">meteo, sceglie il cliente</span><span data-st="block">bloccato</span><span data-st="out">in mare</span></p>
+      <p className="keys">Il numero è quante persone salgono.<span data-st="confirmed">confermata</span><span data-st="hold">in attesa di acconto</span><span data-st="weather">meteo, sceglie il cliente</span><span data-st="block">fermo</span><span data-st="out">in mare</span></p></>}
       <div className="card"><h2>Gommoni</h2>
       <div className="units">{s.units.map((u) => <div key={u.id}><b>{u.id}</b><input aria-label={`Nome ${u.id}`} defaultValue={u.name} onBlur={(e) => e.target.value !== u.name && act({ do: "unit", id: u.id, name: e.target.value }, "Nome salvato")} /><label className="sw"><input type="checkbox" checked={u.active} onChange={(e) => act({ do: "unit", id: u.id, active: e.target.checked }, e.target.checked ? `${u.id} di nuovo in servizio` : `${u.id} fuori servizio`)} /><span>{u.active ? "in servizio" : "fermo"}</span></label></div>)}</div></div>
-      {hole && <Block unit={hole.u} day={hole.d} close={() => setHole(null)} act={act} />}
+      {hole && <Slot unit={hole.u} day={hole.d} s={s} close={() => setHole(null)} act={act} />}
     </section>
   );
 }

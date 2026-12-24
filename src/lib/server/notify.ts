@@ -2,13 +2,14 @@ import "server-only";
 import nodemailer from "nodemailer";
 import { BOARDING_NAME, BOATS, eur } from "../fleet";
 import { dict, fill, fmtDay, type Lang } from "../i18n";
-import type { Booking } from "../types";
+import type { Booking, Subscriber } from "../types";
 import { store } from "./store";
 
 export const mailReady = () => Boolean(process.env.SMTP_USER && process.env.SMTP_PASS);
 
 /** Manda l'email se la posta è configurata; altrimenti la registra come "simulata" e si legge dal pannello. */
 async function mail(b: Pick<Booking, "email" | "demo"> & { code?: string }, subject: string, body: string, shown = body) {
+  if (!b.email) return; // prenotazione presa al telefono: nessun indirizzo, nessuna email
   let state: "sent" | "simulated" | "failed" = "simulated";
   if (mailReady() && !b.demo) {
     try {
@@ -30,7 +31,19 @@ const vars = (b: Booking, origin: string) => {
     lic: BOATS[b.boat].licence && !b.tour ? d.ms_lic : "", link: `${origin}/${b.lang}/viaggio/${b.code}?t=${b.token}`, alt: (b.altDays ?? []).map((x) => fmtDay(x, b.lang, { weekday: "short", day: "numeric", month: "short" })).join(", "),
   };
 };
-export async function notifyConfirmed(b: Booking, origin: string) { const d = dict(b.lang), v = vars(b, origin); await mail(b, fill(d.ms_conf_s, v), fill(d.ms_conf, v)); }
+export async function notifyConfirmed(b: Booking, origin: string) {
+  const d = dict(b.lang), v = vars(b, origin);
+  // chi paga in contanti non ha versato acconti: quella riga cambia
+  const t = b.way === "cash" && !b.paid ? d.ms_conf.split("\n").map((l) => (l.includes("{paid}") ? d.ms_cash : l)).join("\n") : d.ms_conf;
+  await mail(b, fill(d.ms_conf_s, v), fill(t, v));
+}
+export async function notifyReview(b: Booking, origin: string) { const d = dict(b.lang), v = vars(b, origin); await mail(b, fill(d.ms_rev_s, v), fill(d.ms_rev, v)); }
+export async function mailNews(email: string, link: string, lang: Lang) { const d = dict(lang); await mail({ email }, d.ms_new_s, fill(d.ms_new, { link }), fill(d.ms_new, { link: "(link personale)" })); }
+export async function mailSun(s: Subscriber, days: string[], deal: { code: string; pct: number } | null, origin: string) {
+  const d = dict(s.lang), D = days.map((x) => fmtDay(x, s.lang, { weekday: "long", day: "numeric", month: "long" })).join(", "), out = `${origin}/${s.lang}?ciao=${s.token}#novita`;
+  const body = fill(d.ms_sun, { days: D, deal: deal ? fill(d.ms_deal, { code: deal.code, pct: String(deal.pct) }) : "", link: `${origin}/${s.lang}/prenota?day=${days[0]}${deal ? `&code=${deal.code}` : ""}` });
+  await mail({ email: s.email }, fill(d.ms_sun_s, { days: D }), body + fill(d.ms_out, { out }), body);
+}
 export async function notifyReminder(b: Booking, origin: string) { const d = dict(b.lang), v = vars(b, origin); await mail(b, fill(d.ms_rem_s, v), fill(d.ms_rem, v)); }
 export async function notifyWeather(b: Booking, origin: string) { const d = dict(b.lang), v = vars(b, origin); await mail(b, fill(d.ms_wea_s, v), fill(d.ms_wea, v)); }
 

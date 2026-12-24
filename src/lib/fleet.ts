@@ -32,6 +32,7 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   depositPct: 30, // ipotesi della demo: il cliente non pubblica una percentuale
   bookingOpen: true,
+  cashOk: true,
   windMax: 17,
   waveMax: 0.9,
   banner: {},

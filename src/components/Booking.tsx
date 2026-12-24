@@ -5,16 +5,18 @@ import { addDays, BOARDING, BOARDING_NAME, BOAT_IDS, BOATS, CONTACT, eur, isDay,
 import { STOPS } from "@/lib/geo";
 import { fmtDay, ppl, type Dict, type Key, type Lang } from "@/lib/i18n";
 import type { BoatId, DayAvail, Settings, TourId } from "@/lib/types";
+import { hit } from "@/lib/hit";
 import { keepDraft } from "@/lib/memoria";
 import { PH } from "@/lib/photos";
 import { BoatTop } from "./BoatTop";
 import { LivePhoto } from "./LivePhoto";
+import { Code, PayWays, type Way } from "./PayCard";
 import { Tx } from "./Tx";
 
 type Who = "no" | "yes" | "sk";
 type Step = "who" | "pax" | "day" | "what" | "data";
 const STEPS: Step[] = ["who", "pax", "day", "what", "data"];
-type Init = { step?: string; who?: string; pax?: string; day?: string; boat?: string; tour?: string; route?: string };
+type Init = { code?: string; step?: string; who?: string; pax?: string; day?: string; boat?: string; tour?: string; route?: string };
 const monthOf = (d: string) => d.slice(0, 7);
 const shift = (m: string, n: number) => { const [y, k] = m.split("-").map(Number); return new Date(Date.UTC(y, k - 1 + n, 15)).toISOString().slice(0, 7); };
 
@@ -34,6 +36,8 @@ export function Booking({ lang, d, first, today, settings, init }: { lang: Lang;
   const [step, setStep] = useState<Step>(() => { const s = STEPS.indexOf(init.step as Step); return s > 0 && (init.who || it) && (s < 3 || day) ? STEPS[s] : init.who || it ? "pax" : "who"; }), [dir, setDir] = useState(1);
   const [chose, setChose] = useState(Boolean(init.who || it)), form = useRef<HTMLFormElement>(null), first0 = useRef(true);
 
+  const [way, setWay] = useState<Way>("online"), [cp, setCp] = useState<{ code: string; off: number } | null>(null), seen = useRef(new Set<string>()), [linked, setLinked] = useState(Boolean(init.code));
+
   const load = useCallback(async (m: string) => {
     const a = `${m}-01`, z = addDays(`${shift(m, 1)}-01`, -1);
     try { const j = await (await fetch(`/api/availability?from=${a}&to=${z}`)).json(); if (j.days) setAv((o) => ({ ...o, ...j.days })); } catch { setMsg(d.bk_net); }
@@ -43,11 +47,15 @@ export function Booking({ lang, d, first, today, settings, init }: { lang: Lang;
   const sk = who === "sk", fit = useMemo(() => BOAT_IDS.filter((b) => pax <= BOATS[b].max && (who === "yes" || !BOATS[b].licence)), [pax, who]);
   const pick = sk ? "c960" : boat && fit.includes(boat) ? boat : fit.find((b) => !day || !av[day] || av[day][b] > 0) ?? fit[0] ?? null;
   const left = day && pick && av[day] ? av[day][pick] : null;
-  const total = day && pick ? (sk ? tourPrice(settings, tour, day) : rentalPrice(settings, pick, pax, day)) : null;
+  const list = day && pick ? (sk ? tourPrice(settings, tour, day) : rentalPrice(settings, pick, pax, day)) : null;
+  const total = list && cp ? list - cp.off : list;
   const dep = total ? Math.max(1, Math.round((total * settings.depositPct) / 100)) : 0;
   const lic = pick ? BOATS[pick].licence && !sk : false;
   const freeOn = (x: string) => { const a = av[x]; if (!a) return null; if (sk) return tourSeason(x) ? a.c960 : 0; return season(x) ? fit.reduce((s, b) => s + a[b], 0) : 0; };
 
+  // cambia barca, giorno o persone? Il codice va riprovato sul nuovo prezzo
+  useEffect(() => { setCp(null); }, [pick, day, pax, sk, tour]);
+  useEffect(() => { const s = step === "pax" ? "start" : step === "day" || step === "data" ? step : null; if (s && !seen.current.has(s)) { seen.current.add(s); hit({ s }); } }, [step]);
   // si interrompe? Il telefono se lo ricorda (scelte, non dati personali) e lo ripropone alla prossima visita
   useEffect(() => { if (chose && (step !== "pax" || day)) keepDraft({ who, pax, day, boat: sk ? null : pick, tour: sk ? tour : null, step, price: total }); }, [chose, who, pax, day, pick, sk, tour, step, total]);
 
@@ -85,10 +93,10 @@ export function Booking({ lang, d, first, today, settings, init }: { lang: Lang;
     if (b.length) return fail(b, d.bk_err);
     setBad([]); setMsg(""); setBusy(true);
     try {
-      const res = await fetch("/api/bookings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...f, day, pax, boat: pick, tour: sk ? tour : undefined, boarding, route, ok, okLicence: okL, lang }) });
+      const res = await fetch("/api/bookings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...f, day, pax, boat: pick, tour: sk ? tour : undefined, boarding, route, ok, okLicence: okL, lang, way, coupon: cp?.code }) });
       const j = await res.json();
       if (res.ok) { keepDraft(null); return r.push(`/${lang}/viaggio/${j.code}?t=${j.token}`); }
-      if (j.error === "taken") { void load(month); fail(["boat"], d.bk_taken); } else if (j.error === "closed") setMsg(d.bk_closed); else fail(j.fields ?? [], d.bk_err);
+      if (j.error === "coupon") { setCp(null); setMsg(d[`cp_${(j.fields?.[0] ?? "no") as "no" | "old" | "used" | "cond"}`]); } else if (j.error === "taken") { void load(month); fail(["boat"], d.bk_taken); } else if (j.error === "closed") setMsg(d.bk_closed); else fail(j.fields ?? [], d.bk_err);
     } catch { setMsg(d.bk_net); }
     setBusy(false);
   };
@@ -102,7 +110,7 @@ export function Booking({ lang, d, first, today, settings, init }: { lang: Lang;
   const shot = { who: PH.arcipelago, pax: BP[mainBoat], day: PH.spargi, what: sk ? PH.rada : PH.navigazione, data: PH.scia }[step];
   const label: Record<Step, string> = { who: d.sp_who, pax: d.sp_pax, day: d.sp_day, what: sk ? d.sp_tour : d.sp_boat, data: d.sp_data };
   const ask: Record<Step, string> = { who: d.bk_who, pax: d.bk_many, day: d.bk_when, what: sk ? d.bk_tour : d.bk_which, data: d.bk_data };
-  const ready = { who: chose, pax: sk || fit.length > 0, day: Boolean(day), what: Boolean(pick) && left !== 0, data: Boolean(pick && day) && left !== 0 }[step];
+  const ready = { who: chose, pax: sk || fit.length > 0, day: Boolean(day) && !(only(who, pax) && left === 0), what: Boolean(pick) && left !== 0, data: Boolean(pick && day) && left !== 0 }[step];
   const low = sk ? Math.min(...TOUR_IDS.map((t) => settings.tours[t].low)) : pick ? Math.min(...settings.prices[pick].filter((x) => x.pax >= pax).map((x) => x.low)) : 0;
   const tick = <svg className="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.6 4.6L19 7.4" /></svg>;
   const K = (i: number) => ({ "--k": i }) as React.CSSProperties;
@@ -155,6 +163,8 @@ export function Booking({ lang, d, first, today, settings, init }: { lang: Lang;
             <div className="inps">{inp("name", "text", "name")}{inp("email", "email", "email")}{inp("phone", "tel", "tel")}
               <label className="inp"><span>{d.bk_where}</span><select value={boarding} onChange={(e) => setBoarding(e.target.value)}>{BOARDING.map((b) => <option key={b} value={b}>{BOARDING_NAME[b]}</option>)}</select></label>
               <label className="inp"><span>{d.bk_note}</span><textarea rows={1} maxLength={400} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></label>
+              {settings.cashOk && <PayWays d={d} lang={lang} dep={dep} way={way} set={setWay} />}
+              <Code key={`${pick}${day}${pax}${tour}${cp ? 1 : 0}`} d={d} lang={lang} first={cp || !linked ? undefined : init.code} body={{ day, pax, boat: pick, tour: sk ? tour : undefined, email: f.email }} code={cp} set={(c) => { if (!c) setLinked(false); setCp(c); }} />
               <label className="chk" {...B("ok")}><input type="checkbox" checked={ok} onChange={(e) => { setOk(e.target.checked); fix("ok"); }} /><span>{d.bk_ok}</span></label>
               {lic && <label className="chk" {...B("okLicence")}><input type="checkbox" checked={okL} onChange={(e) => { setOkL(e.target.checked); fix("okLicence"); }} /><span>{d.bk_oklic}</span></label>}
             </div>
@@ -165,8 +175,9 @@ export function Booking({ lang, d, first, today, settings, init }: { lang: Lang;
                 <div><dt>{d.tr_time}</dt><dd>{sk ? `${TOURS[tour].start}–${TOURS[tour].end}` : "9:00–17:00"}</dd></div>
                 <div><dt>{d.sp_pax}</dt><dd>{pax}</dd></div>
                 {route.length > 0 && <div><dt>{d.nav_map}</dt><dd>{route.map((x) => d[`p_${x}` as Key].split(" · ")[0]).join(" → ")}</dd></div>}
+                {cp && list && <div className="tk-off"><dt>{d.cp_off} {cp.code}</dt><dd>−{eur(cp.off, lang)}</dd></div>}
                 <div className="sum"><dt>{d.bk_total}</dt><dd>{total ? eur(total, lang) : "–"}</dd></div>
-                <div><dt>{d.bk_dep}</dt><dd>{total ? eur(dep, lang) : "–"}</dd></div>
+                <div><dt>{way === "cash" && settings.cashOk ? d.pw_cash : d.bk_dep}</dt><dd>{total ? eur(way === "cash" && settings.cashOk ? total : dep, lang) : "–"}</dd></div>
               </dl>
               <p className="fine">{!sk && `${d.nofuel}. `}{d.st_c}</p>
               <p className="fine">{d.bk_demo}</p>

@@ -36,7 +36,32 @@ export type Booking = {
   demo?: boolean;
   crew?: Crew[]; // amici invitati dal cliente
   refund?: { due: number; done: boolean }; // rimborso da fare a mano
+  way?: PayWay; // come ha scelto di pagare
+  list?: number; // prezzo di listino, se c'è uno sconto
+  discount?: { code: string; off: number };
+  card?: { brand: string; last4: string; at: string; sim: true }; // carta di garanzia verificata: mai il numero
+  payments?: Payment[];
+  asked?: string; // quando gli abbiamo chiesto un commento
+  reviewed?: boolean;
 };
+export type PayWay = "online" | "cash";
+export type Method = "online" | "cash" | "pos" | "transfer";
+export type Payment = { id: string; at: string; kind: "deposit" | "balance" | "refund"; method: Method; amount: number; sim?: boolean };
+
+/** Codice sconto. Gli usi si contano sulle prenotazioni vive: se una si annulla, l'uso torna libero. */
+export type Coupon = {
+  code: string; kind: "pct" | "eur"; value: number; active: boolean; note?: string; createdAt: string;
+  until?: string; // ultimo giorno in cui si può usare
+  tripFrom?: string; tripTo?: string; // uscite per cui vale
+  max?: number; // quanti usi in tutto
+  once?: boolean; // una volta per cliente
+  minPax?: number; maxPax?: number;
+  boats?: BoatId[];
+};
+export type Review = { id: string; at: string; name: string; stars: number; text: string; lang: Lang; photo?: string; code?: string; state: "new" | "on" | "off"; reply?: string };
+export type Subscriber = { email: string; lang: Lang; at: string; state: "wait" | "on" | "off"; token: string };
+export type Campaign = { id: string; at: string; kind: "sun" | "news"; subject: string; sent: number; coupon?: string; days?: string[] };
+export type Hits = { day: string; k: string; n: number }[];
 /** Un invitato: vede giorno, ora e posto, mai prezzi o contatti. */
 export type Crew = { id: string; name: string; token: string; state: "invited" | "in" | "out" };
 
@@ -59,6 +84,7 @@ export type Settings = {
   tours: Record<TourId, { low: number; high: number }>;
   depositPct: number;
   bookingOpen: boolean;
+  cashOk: boolean; // si può scegliere "contanti sul molo"
   windMax: number; // nodi
   waveMax: number; // metri
   banner: Partial<Record<Lang, string>>;

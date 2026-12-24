@@ -18,6 +18,8 @@ export function recall(): Mem {
   const m = read(), t = todayRome(), d = m.draft;
   return { draft: d && Date.now() - d.at < WEEKS && (!d.day || d.day >= t) ? d : null, trips: m.trips.filter((x) => x.day >= t && !["cancelled", "done"].includes(x.status) && !(x.status === "hold" && x.holdUntil && Date.parse(x.holdUntil) < Date.now())).sort((a, b) => a.day.localeCompare(b.day)) };
 }
+/** Uscite finite da poco, senza commento: il sito chiede com'è andata. */
+export const recent = () => { const t = todayRome(), old = new Date(Date.parse(t) - 14 * 864e5).toISOString().slice(0, 10); return read().trips.filter((x) => (x.day < t || x.status === "done") && x.day >= old && x.status !== "cancelled" && x.status !== "hold" && x.q.startsWith("t="))[0] ?? null; };
 export const keepDraft = (d: Omit<Draft, "at"> | null) => write({ ...read(), draft: d && { ...d, at: Date.now() } });
 export const keepTrip = (x: Held) => write({ ...read(), trips: [...read().trips.filter((y) => y.code !== x.code), x].slice(-12) });
 export const dropTrip = (code: string) => { if (read().trips.some((y) => y.code === code)) write({ ...read(), trips: read().trips.filter((y) => y.code !== code) }); };

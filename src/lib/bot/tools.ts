@@ -2,10 +2,12 @@ import "server-only";
 import { addDays, BOARDING_NAME, BOAT_IDS, BOATS, eur, isDay, season, todayRome, TOUR_IDS } from "../fleet";
 import { LANGS, type Lang } from "../i18n";
 import { staffReply } from "../server/chat";
-import { availability, blockUnit, cancelBooking, live, moveBooking, proposeWeather } from "../server/service";
+import { normal } from "../coupon";
+import { insight } from "../server/insight";
+import { availability, blockUnit, cancelBooking, collect, live, METHOD, moveBooking, proposeWeather } from "../server/service";
 import { store } from "../server/store";
 import { forecast, verdict } from "../server/weather";
-import type { BoatId, SeasonId, TourId } from "../types";
+import type { BoatId, Coupon, Method, SeasonId, TourId } from "../types";
 import type { ToolDef } from "./groq";
 
 /** Una sola lista di azioni per pannello, Telegram e voce. Quelle con `write` chiedono sempre conferma. */
@@ -46,6 +48,22 @@ export const TOOLS: Record<string, Tool> = {
   sea: {
     def: f("sea", "Previsioni di vento e onda per i prossimi 7 giorni", {}),
     run: async () => { const [fc, s] = await Promise.all([forecast(), store().settings()]); if (!fc) return "Dati meteo non raggiungibili adesso."; const v = { go: "si esce", maybe: "da valutare", no: "sconsigliato" }; return fc.map((x) => `${it(x.day)}: vento ${x.wind} nodi${x.wave != null ? `, onda ${x.wave.toFixed(1)} m` : ""} → ${v[verdict(x, s.windMax, s.waveMax)]}`).join("\n"); },
+  },
+  numbers: {
+    def: f("numbers", "Statistiche: incassi, visite al sito, prenotazioni e saldi aperti negli ultimi N giorni", { days: { type: "integer", description: "7, 30, 90 o 365" } }),
+    run: async (a) => { const n = [7, 30, 90, 365].includes(Number(a.days)) ? Number(a.days) : 30, x = await insight(n); return `Ultimi ${n} giorni${x.demo ? " (numeri inventati per la demo)" : ""}: incassati ${eur(x.income)}, ${x.count} prenotazioni per ${eur(x.value)}, ${x.funnel[0].v} visite al sito.\nDa incassare sulle prossime uscite: ${eur(x.due)}. Flotta piena al ${x.full}% nelle due settimane dal ${it(x.fullFrom)}.`; },
+  },
+  collect_payment: {
+    write: true,
+    def: f("collect_payment", "Segna un incasso sul molo per una prenotazione", { code: { type: "string" }, amount: { type: "number", description: "ometti per tutto il saldo" }, method: { type: "string", enum: ["cash", "pos", "transfer"] } }, ["code", "method"]),
+    describe: (a) => `Incasso ${a.amount ? eur(money(a.amount)) : "tutto il saldo"} (${METHOD[a.method as Method] ?? "contanti"}) per ${String(a.code).toUpperCase()}`,
+    run: async (a, c) => { const k = String(a.code).toUpperCase(), b = await store().booking(k); if (!b) return "Codice non trovato."; const m = (["cash", "pos", "transfer"].includes(String(a.method)) ? a.method : "cash") as Method, n = await collect(k, m, a.amount ? money(a.amount) : b.total - b.paid, c.who); return `Incassati ${eur(n.paid - b.paid)} da ${b.name}. ${n.paid >= n.total ? "Tutto pagato." : `Restano ${eur(n.total - n.paid)}.`}`; },
+  },
+  make_coupon: {
+    write: true,
+    def: f("make_coupon", "Crea un codice sconto", { code: { type: "string", description: "lettere e numeri, 3-20" }, kind: { type: "string", enum: ["pct", "eur"] }, value: { type: "number" }, max: { type: "integer", description: "quanti usi in tutto, ometti per nessun limite" }, until: DAY, minPax: { type: "integer" } }, ["code", "kind", "value"]),
+    describe: (a) => `Codice ${normal(a.code)}: ${a.kind === "eur" ? eur(money(a.value)) : `${a.value}%`} di sconto${a.max ? `, ${a.max} usi` : ""}${a.until ? `, fino al ${it(day(a.until))}` : ""}${a.minPax ? `, da ${a.minPax} persone` : ""}`,
+    run: async (a, c) => { const st = store(), k = normal(a.code), v = Math.round(Number(a.value)), kind = a.kind === "eur" ? "eur" : "pct"; if (k.length < 3 || !(v > 0 && v <= (kind === "pct" ? 100 : 2000))) throw new Error("codice o valore non valido"); if (await st.doc("coupon", k)) return "Questo codice esiste già."; await st.putDoc("coupon", k, { code: k, kind, value: v, active: true, createdAt: new Date().toISOString(), max: Number(a.max) > 0 ? Math.floor(Number(a.max)) : undefined, until: a.until ? day(a.until) : undefined, minPax: Number(a.minPax) > 1 ? Math.min(12, Math.floor(Number(a.minPax))) : undefined } satisfies Coupon); await st.addLog(c.who, `Codice ${k}: ${v}${kind === "pct" ? "%" : " €"}`); return `Codice ${k} attivo.`; },
   },
   inbox: {
     def: f("inbox", "Messaggi dei clienti in attesa di risposta, con l'id della conversazione", {}),

@@ -13,10 +13,12 @@ import { LivePhoto } from "./LivePhoto";
 import { ping, post } from "./Login";
 import { Logo } from "./Logo";
 import { inDays } from "./MyTrips";
+import { CardShow } from "./PayCard";
+import { ReviewForm } from "./ReviewForm";
 import { Tx } from "./Tx";
 
 export type TripB = Omit<Booking, "token" | "unitId">;
-type Can = { cancel: boolean; move: boolean; back: number };
+type Can = { cancel: boolean; move: boolean; back: number; cash?: boolean };
 const share = async (url: string, text: string, done: () => void) => {
   try { if (navigator.share) { await navigator.share({ text: text.replace("{link}", ""), url }); return; } } catch (e) { if ((e as Error).name === "AbortError") return; }
   try { await navigator.clipboard.writeText(url); done(); } catch { open(`https://wa.me/?text=${encodeURIComponent(text.replace("{link}", url))}`, "_blank"); }
@@ -52,8 +54,8 @@ const photoOf = (b: Pick<TripB, "boat" | "tour">) => (b.tour ? PH.cala : { lomac
 
 /** La prenotazione vista dal titolare: tutto quello che può fare da solo sta qui. */
 export function Trip({ lang, d, b, token, expired, can, logged }: { lang: Lang; d: Dict; b: TripB; token: string; expired: boolean; can: Can; logged: boolean }) {
-  const r = useRouter(), [busy, setBusy] = useState(false), [msg, setMsg] = useState(""), [left, setLeft] = useState<number | null>(null), [days, setDays] = useState<string[] | null>(null), [sure, setSure] = useState(false), [name, setName] = useState(""), [copied, setCopied] = useState("");
-  const hold = b.status === "hold" && !expired, dead = expired || b.status === "cancelled", crew = b.crew ?? [];
+  const r = useRouter(), [busy, setBusy] = useState(false), [msg, setMsg] = useState(""), [left, setLeft] = useState<number | null>(null), [days, setDays] = useState<string[] | null>(null), [sure, setSure] = useState(false), [name, setName] = useState(""), [copied, setCopied] = useState(""), [sent, setSent] = useState(false);
+  const over = b.status === "done", [okc, setOkc] = useState(false), hold = b.status === "hold" && !expired, dead = expired || b.status === "cancelled", crew = b.crew ?? [];
   const trip = useMemo(() => ({ code: b.code, t: token }), [b.code, token]);
   useEffect(() => { askDock({ trip }); return () => { askDock({ trip: null }); }; }, [trip]);
   useEffect(() => {
@@ -71,15 +73,20 @@ export function Trip({ lang, d, b, token, expired, can, logged }: { lang: Lang; 
   const go = async (body: object) => { if (await act(body)) { ping(); setDays(null); setSure(false); r.refresh(); } };
   const inv = async (e: React.FormEvent) => { e.preventDefault(); const n = name.trim(); if (!n || busy) return; if (await act({ do: "invite", name: n })) { setName(""); r.refresh(); } };
   const link = (g: string) => `${location.origin}/${lang}/viaggio/${b.code}?g=${g}`;
-  const say = expired ? d.tr_expired : b.status === "hold" ? d.tr_hold : b.status === "weather" ? d.tr_weather : b.status === "cancelled" ? d.tr_cancel : d.tr_ok;
+  const say = expired ? d.tr_expired : b.status === "hold" ? (b.way === "cash" ? d.pw_cardh : d.tr_hold) : b.status === "weather" ? d.tr_weather : b.status === "cancelled" ? d.tr_cancel : over ? d.tr_done : d.tr_ok;
   const seats = Array.from({ length: Math.max(0, b.pax - 1 - crew.length) });
   return (
-    <Frame shot={photoOf(b)} h={say} sub={!dead && !hold ? inDays(b.day, d) : undefined}>
+    <Frame shot={photoOf(b)} h={say} sub={!dead && !hold && !over ? inDays(b.day, d) : undefined}>
       <div className="trip">
-        {hold && <div className="paybox">{left !== null && <p className="timer" aria-hidden="true">{Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</p>}<button type="button" className="bow" disabled={busy} onClick={() => go({ do: "pay" })}><span>{d.bk_paydemo} · {eur(b.deposit, lang)}</span></button><p className="fine">{d.bk_demo}</p></div>}
+        {hold && <div className="paybox">{left !== null && <p className="timer" aria-hidden="true">{Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</p>}{b.way === "cash" ? <>
+          <CardShow d={d} ok={okc} /><p className="pw-why">{d.pw_cardp}</p>
+          <button type="button" className="bow" disabled={busy || okc} onClick={async () => { if (await act({ do: "card" })) { setOkc(true); navigator.vibrate?.([10, 60, 20]); setTimeout(() => { ping(); r.refresh(); }, 1300); } }}><span>{d.pw_cardgo}</span></button><p className="fine">{d.pw_carddemo}</p>
+        </> : <><button type="button" className="bow" disabled={busy} onClick={() => go({ do: "pay" })}><span>{d.bk_paydemo} · {eur(b.deposit, lang)}</span></button><p className="fine">{d.bk_demo}</p></>}
+          {can.cash && !okc && <button type="button" className="lnk" disabled={busy} onClick={() => go({ do: "way", way: b.way === "cash" ? "online" : "cash" })}>{b.way === "cash" ? d.pw_sw2 : d.pw_sw}</button>}</div>}
+        {over && !b.reviewed && !sent && <section className="box" id="commento"><h2>{d.rv_ask}</h2><ReviewForm lang={lang} d={d} trip={trip} name={b.name.split(" ")[0]} done={() => { dropTrip(b.code); setTimeout(() => setSent(true), 4200); }} /></section>}
         {b.status === "weather" && <div className="alts">{b.altDays?.map((x) => <button key={x} type="button" className="bow" disabled={busy} onClick={() => go({ do: "weather", day: x })}><span>{fmtDay(x, lang, { weekday: "long", day: "numeric", month: "long" })}</span></button>)}<button type="button" className="lnk" disabled={busy} onClick={() => go({ do: "weather", day: null })}>{d.tr_refund} ({eur(b.paid, lang)})</button></div>}
-        <Pass b={b} d={d} lang={lang} dead={dead} money={<>{d.tr_paid} <b>{eur(b.paid, lang)}</b><br />{b.status === "cancelled" ? (b.refund ? fill(d.gu_refund, { eur: eur(b.refund.due, lang) }) : "") : <>{d.bk_rest} <b>{eur(b.total - (hold ? b.deposit : b.paid), lang)}</b></>}</>} />
-        {!hold && !dead && (
+        <Pass b={b} d={d} lang={lang} dead={dead} money={<>{b.way === "cash" && !b.paid ? d.pw_ok : <>{d.tr_paid} <b>{eur(b.paid, lang)}</b></>}{over ? null : <br />}{over ? null : <>{b.status === "cancelled" ? (b.refund ? fill(d.gu_refund, { eur: eur(b.refund.due, lang) }) : "") : <>{d.bk_rest} <b>{eur(b.total - (hold && b.way !== "cash" ? b.deposit : b.paid), lang)}</b></>}</>}</>} />
+        {!hold && !dead && !over && (
           <div className="tiles">
             <button type="button" onClick={() => calendar(b)}><Ico p={I.cal} />{d.tr_cal}</button>
             <a href={CONTACT.maps} target="_blank" rel="noreferrer"><Ico p={I.pin} />{d.way}</a>
@@ -88,7 +95,7 @@ export function Trip({ lang, d, b, token, expired, can, logged }: { lang: Lang; 
           </div>
         )}
         {days && <section className="box"><h2>{d.gu_move}</h2>{days.length ? <><p>{d.gu_movep}</p><div className="pills">{days.map((x) => <button key={x} type="button" disabled={busy} onClick={() => go({ do: "move", day: x })}>{fmtDay(x, lang, { weekday: "short", day: "numeric", month: "short" })}</button>)}</div></> : <p>{d.gu_nodays}</p>}</section>}
-        {!hold && !dead && b.pax > 1 && (
+        {!hold && !dead && !over && b.pax > 1 && (
           <section className="box">
             <h2>{d.gu_crew}</h2><p>{d.gu_crewp}</p>
             <ul className="crew">

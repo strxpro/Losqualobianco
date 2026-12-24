@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import Lenis from "lenis";
 import { createIntro, type Intro } from "@/gl/intro";
 import type { Sea, Zone } from "@/gl/sea";
+import { hit } from "@/lib/hit";
 
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -12,6 +13,7 @@ export function Shell({ intro = false, water = true, skipLabel }: { intro?: bool
   const introRef = useRef<HTMLCanvasElement>(null);
   const [show, setShow] = useState(intro);
   const skip = useRef<() => void>(() => undefined);
+  useEffect(() => { hit({ p: location.pathname.split("/")[2] || "home" }); }, []);
 
   useEffect(() => {
     const html = document.documentElement, still = reduced(), touch = matchMedia("(pointer: coarse)").matches;

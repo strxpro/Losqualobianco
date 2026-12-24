@@ -63,7 +63,7 @@ function when(q: string): string | null {
   return null;
 }
 async function offline(q0: string, who: string, origin: string): Promise<Reply> {
-  const q = q0.toLowerCase(), d = when(q), unit = q.match(/\b([lctj])\s?(\d)\b/), code = q0.match(/\b(DEMO\d{3}|[A-HJ-NP-Z2-9]{6})\b/i)?.[1]?.toUpperCase();
+  const q = q0.toLowerCase(), d = when(q), unit = q.match(/\b([lctj])\s?(\d)\b/), code = (q0.match(/\b(DEMO\d{3}|[A-HJ-NP-Z2-9]{6})\b/) ?? q0.match(/\b(DEMO\d{3}|(?=[a-z]*[2-9])[a-hj-np-z2-9]{6})\b/i))?.[1]?.toUpperCase(); // scritto minuscolo vale solo se ha un numero: "questa" non è un codice
   const boat = /lomac/.test(q) ? "lomac" : /7[.,]35|735|tempest 700/.test(q) ? "c735" : /9[.,]60?|960|tempest 900/.test(q) ? "c960" : /jet|wave|moto|skuter/.test(q) ? "jet" : null;
   const se = /alta|wysok/.test(q) ? "high" : /media|średni|sredni/.test(q) ? "mid" : /bassa|nisk/.test(q) ? "low" : null;
   try {
@@ -73,6 +73,9 @@ async function offline(q0: string, who: string, origin: string): Promise<Reply> 
     if (/maltempo|burz|sztorm|mare mosso|sturm/.test(q) && (d || code)) return plan([{ name: "weather_alert", args: code && !d ? { code } : { day: d } }], who);
     if (/annull|anuluj/.test(q) && code) return plan([{ name: "cancel_booking", args: { code } }], who);
     if (/spost|przenie|przesu/.test(q) && code && d) return plan([{ name: "move_booking", args: { code, day: d } }], who);
+    if (/incass|statist|visit|przych[oó]d|odwiedz|ile zarob/.test(q) && !code) return { text: await run("numbers", { days: /settiman|tydzie/.test(q) ? 7 : /anno|rok/.test(q) ? 365 : /mesi|miesi[aą]ce/.test(q) ? 90 : 30 }, who, origin) };
+    if (/incass|pagat|zap[lł]ac/.test(q) && code) return plan([{ name: "collect_payment", args: { code, method: /carta|kart/.test(q) ? "pos" : /bonific|przelew/.test(q) ? "transfer" : "cash" } }], who);
+    if (/codice|sconto|kod|zni[zż]k|rabat/.test(q) && /\d+\s*(%|€|euro)/.test(q)) { const v = q.match(/(\d+)\s*(%|€|euro)/)!, k = q0.match(/\b(?=[A-Z0-9]*[A-Z])[A-Z0-9]{4,20}\b/)?.[0] ?? `SCONTO${v[1]}`, u = q.match(/(\d+)\s*(?:us[oi]|volt[ae]|u[zż]y[cć]|razy)/); return plan([{ name: "make_coupon", args: { code: k, kind: v[2] === "%" ? "pct" : "eur", value: +v[1], max: u ? +u[1] : undefined, until: d ?? undefined } }], who); }
     if (/(chiud|zamknij).*(prenot|rezerw)/.test(q)) return plan([{ name: "set_booking_open", args: { open: false } }], who);
     if (/(apr|otw[oó]rz).*(prenot|rezerw)/.test(q)) return plan([{ name: "set_booking_open", args: { open: true } }], who);
     if (/(togli|usu[nń]).*(avviso|baner|banner)/.test(q)) return plan([{ name: "set_banner", args: { it: "" } }], who);

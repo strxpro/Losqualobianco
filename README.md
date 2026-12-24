@@ -9,17 +9,23 @@ Next.js 16, React 19, Three.js, GSAP, Lenis. Projekt demonstracyjny: `noindex`, 
 npm install
 npm run dev        # http://localhost:3000, panel: /admin (hasło lokalnie: demo)
 npm run build && npm start
-npm test           # ceny, sezony, zwroty, rozpoznawanie dat, komplet tłumaczeń
+npm test           # ceny, sezony, zwroty, kody rabatowe, rozpoznawanie dat, komplet tłumaczeń
 ```
+
+Karta przy gotówce jest tylko narysowana: strona nigdzie nie przyjmuje numeru karty. Na prawdziwej stronie w tym miejscu wchodzi formularz banku (Stripe SetupIntent dla karty, PaymentIntent dla zaliczki), w `src/lib/server/service.ts` podmienia się `verifyCard` i `payDeposit`.
 
 Bez żadnych kluczy działa wszystko oprócz prawdziwej wysyłki: maile i Telegram zapisują się w panelu jako „simulato”.
 
 ## Co jest w środku
 
-- **Rezerwacja** `/pl/prenota`: pięć kroków, zdjęcia klienta, cena na bieżąco, blokada łodzi na 15 minut, zaliczka (symulacja).
+- **Rezerwacja** `/pl/prenota`: pięć kroków, zdjęcia klienta, cena na bieżąco, blokada łodzi na 15 minut. Na końcu kod rabatowy i wybór: zaliczka online albo gotówka na pomoście z kartą na potwierdzenie (obie symulowane).
+- **Strona główna**: morze teraz (woda, fala, wiatr, 7 dni), komentarze gości ze zdjęciem, zapis na nowości z potwierdzeniem w e-mailu.
 - **Strefa gościa** `/pl/area`: logowanie kodem z e-maila, bez hasła. Rezerwacje, zmiana dnia, rezygnacja z wyliczonym zwrotem, wiadomości, zaproszenia dla znajomych (każdy dostaje własny link i nie widzi cen).
 - **Czat** (płetwa na każdej stronie): asystent podaje ceny i wolne łodzie, pokazuje rezerwacje po potwierdzeniu e-maila, a zmianę lub anulowanie robi dopiero po kliknięciu. Jedno kliknięcie przekazuje rozmowę ludziom.
-- **Panel** `/admin`: Oggi (co trzeba zrobić teraz), Messaggi (rozmowy z klientami, przełącznik AI / wy), Flotta, Altro. Żółta płetwa otwiera asystenta załogi.
+- **Panel** `/admin`: Home (wpływy, wizyty, rezerwacje, zapełnienie, lista zadań, dzisiejsze rejsy), Messaggi, Flotta (14 dni albo miesiąc, rezerwacja telefoniczna, postój łodzi), Altro: Pagamenti, Clienti, Statistiche, Sconti, Commenti, Novità, ustawienia. Żółta płetwa otwiera asystenta załogi.
+- **Kody rabatowe**: procent albo kwota, limit użyć, raz na klienta, liczba osób, ważność, dni rejsu, wybrane łodzie. Link `/pl/prenota?code=KOD` wpisuje kod sam.
+- **Komentarze**: po powrocie łodzi gość dostaje e-mail z prośbą, komentarz pokazuje się dopiero po akceptacji w panelu. Dopóki nie ma prawdziwych, demo pokazuje kartki oznaczone „Przykład”.
+- **Statystyki** liczą się bez cookies i bez zapisywania adresów IP. Liczby w demo są zmyślone i panel to pisze; `DEMO_DATA=0` je usuwa.
 - Zwroty: 100% do 72 h przed, 50% do 48 h, potem 0. Zła pogoda: zawsze 100%. Reguły: `src/lib/rules.ts`. Same przelewy robi człowiek, panel pilnuje listy.
 
 ## Na serwer
@@ -50,7 +56,9 @@ Bot i panel używają tej samej listy akcji: `src/lib/bot/tools.ts`. Bez `GROQ_A
 | `src/gl/photo.ts` | zdjęcia z falującą wodą i przejściem jak fala |
 | `src/components/ChatDock.tsx`, `Trip.tsx`, `Area.tsx` | czat i strefa gościa |
 | `src/lib/bot/concierge.ts` | asystent klientów i jego narzędzia |
-| `src/components/admin/`, `src/app/admin/admin.css` | panel Liquid Glass |
+| `src/components/admin/`, `src/app/admin/admin.css` | panel Liquid Glass (`Lens.tsx`: pigułka przesuwana palcem, `DayPick.tsx`: włoski kalendarz) |
+| `src/components/SeaNow.tsx`, `Reviews.tsx`, `News.tsx`, `PayCard.tsx` | morze teraz, komentarze, nowości, płatność i kod |
+| `src/lib/coupon.ts`, `src/lib/server/insight.ts` | zasady kodów, statystyki i klienci |
 | `src/gl/map.ts` | mapa 3D i trasy omijające ląd |
 | `src/lib/fleet.ts` | flota, cennik, sezony |
 | `src/lib/i18n.ts` | it, en, de, fr, es, pl |
@@ -63,6 +71,8 @@ Bot i panel używają tej samej listy akcji: `src/lib/bot/tools.ts`. Bez `GROQ_A
 - zaliczka 30%
 - Capelli 7.35: cennik mówi 8 osób, strona 10. Demo trzyma się cennika
 - ceny Exclusive Tour pochodzą z listy 2025
+- czy przyjmują gotówkę bez zaliczki i co się dzieje z kartą, gdy ktoś nie przyjdzie
+- kto akceptuje komentarze i kto decyduje o wysłaniu oferty na ładną pogodę
 - zasady zwrotów i to, czy goście mają sami zmieniać dzień (72 h przed, ta sama cena)
 - godziny: noleggio 9:00–17:00 z cennika, obecny widget pokazuje 18:00
 

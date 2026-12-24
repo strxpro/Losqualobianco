@@ -21,6 +21,6 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   let b = await guest(code, String(t ?? ""));
   if (!b && email) { const k = await store().booking(code.toUpperCase()); if (k?.email === email && k.status !== "block") b = k; }
   if (!b) notFound();
-  const { token, unitId: _u, ...pub } = b;
-  return wrap(<Trip lang={lang} d={d} b={pub} token={token} expired={expired(b)} logged={email === b.email} can={{ cancel: canCancel(b), move: canMove(b), back: refundOf(b) }} />);
+  const { token, unitId: _u, payments: _p, ...pub } = b;
+  return wrap(<Trip lang={lang} d={d} b={pub} token={token} expired={expired(b)} logged={email === b.email} can={{ cancel: canCancel(b), move: canMove(b), back: refundOf(b), cash: (await store().settings()).cashOk }} />);
 }

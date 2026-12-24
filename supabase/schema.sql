@@ -31,6 +31,17 @@ create table if not exists lsb_threads (id text primary key, updated_at timestam
 create index if not exists lsb_threads_updated on lsb_threads (updated_at desc);
 create table if not exists lsb_lines (id text primary key, thread text not null, at timestamptz not null default now(), data jsonb not null);
 create index if not exists lsb_lines_thread on lsb_lines (thread, at);
+-- sconti, commenti con foto, iscritti alle novità, campagne, note sui clienti
+create table if not exists lsb_docs (kind text not null, id text not null, at timestamptz not null default now(), data jsonb not null, primary key (kind, id));
+create index if not exists lsb_docs_at on lsb_docs (kind, at desc);
+create index if not exists lsb_bookings_coupon on lsb_bookings ((data->'discount'->>'code'));
+-- visite: solo numeri per giorno, nessun dato sulle persone
+create table if not exists lsb_stats (day date not null, k text not null, n int not null default 0, primary key (day, k));
+create or replace function lsb_hit(d date, ks text[]) returns void language sql set search_path = public as $$
+  insert into lsb_stats (day, k, n) select d, x, 1 from unnest(ks) x on conflict (day, k) do update set n = lsb_stats.n + 1;
+$$;
+revoke all on function lsb_hit(date, text[]) from public, anon, authenticated;
+grant execute on function lsb_hit(date, text[]) to service_role;
 create table if not exists lsb_messages (id text primary key, at timestamptz not null default now(), data jsonb not null);
 create table if not exists lsb_log (id bigint generated always as identity primary key, at timestamptz not null default now(), who text not null, text text not null);
 create table if not exists lsb_pending (id text primary key, at timestamptz not null default now(), data jsonb not null);
@@ -41,6 +52,8 @@ alter table lsb_units enable row level security;
 alter table lsb_bookings enable row level security;
 alter table lsb_threads enable row level security;
 alter table lsb_lines enable row level security;
+alter table lsb_docs enable row level security;
+alter table lsb_stats enable row level security;
 alter table lsb_messages enable row level security;
 alter table lsb_log enable row level security;
 alter table lsb_pending enable row level security;
