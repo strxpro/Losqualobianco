@@ -1,6 +1,7 @@
 import "server-only";
 import { addDays, BOARDING_NAME, BOAT_IDS, BOATS, eur, isDay, season, todayRome, TOUR_IDS } from "../fleet";
 import { LANGS, type Lang } from "../i18n";
+import { staffReply } from "../server/chat";
 import { availability, blockUnit, cancelBooking, live, moveBooking, proposeWeather } from "../server/service";
 import { store } from "../server/store";
 import { forecast, verdict } from "../server/weather";
@@ -45,6 +46,16 @@ export const TOOLS: Record<string, Tool> = {
   sea: {
     def: f("sea", "Previsioni di vento e onda per i prossimi 7 giorni", {}),
     run: async () => { const [fc, s] = await Promise.all([forecast(), store().settings()]); if (!fc) return "Dati meteo non raggiungibili adesso."; const v = { go: "si esce", maybe: "da valutare", no: "sconsigliato" }; return fc.map((x) => `${it(x.day)}: vento ${x.wind} nodi${x.wave != null ? `, onda ${x.wave.toFixed(1)} m` : ""} → ${v[verdict(x, s.windMax, s.waveMax)]}`).join("\n"); },
+  },
+  inbox: {
+    def: f("inbox", "Messaggi dei clienti in attesa di risposta, con l'id della conversazione", {}),
+    run: async () => { const L = (await store().threads(30)).filter((t) => t.mode === "staff"); return L.length ? L.map((t) => `${t.staffUnread ? "● " : ""}${t.name ?? t.email ?? "Visitatore"}: «${t.last}» [${t.id}]`).join("\n") : "Nessun cliente in attesa."; },
+  },
+  reply_customer: {
+    write: true,
+    def: f("reply_customer", "Risponde a un cliente nella chat del sito. Scrivi il testo nella lingua del cliente.", { id: { type: "string", description: "id della conversazione preso da inbox" }, text: { type: "string" } }, ["id", "text"]),
+    describe: (a) => `Rispondo al cliente: «${String(a.text).slice(0, 300)}»`,
+    run: async (a, c) => { const t = await staffReply(String(a.id), String(a.text), c.origin, c.who); return t ? `Inviato a ${t.name ?? t.email ?? "visitatore"}.` : "Conversazione non trovata."; },
   },
   set_price: {
     write: true,

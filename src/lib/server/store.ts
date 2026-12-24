@@ -4,7 +4,8 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { addDays, DEFAULT_SETTINGS, DEFAULT_UNITS, todayRome } from "../fleet";
-import type { Booking, LogEntry, Message, Settings, Unit } from "../types";
+import { expired } from "../rules";
+import type { Booking, ChatLine, LogEntry, Message, Settings, Thread, Unit } from "../types";
 import { demoBookings } from "./seed";
 
 /**
@@ -23,6 +24,15 @@ export interface Store {
   booking(code: string): Promise<Booking | null>;
   insert(b: Booking): Promise<void>;
   update(b: Booking): Promise<void>;
+  bookingsOf(email: string): Promise<Booking[]>;
+  refunds(): Promise<Booking[]>;
+  threads(limit?: number): Promise<Thread[]>;
+  thread(id: string): Promise<Thread | null>;
+  saveThread(t: Thread): Promise<void>;
+  /** Unisce la chat del visitatore a quella dell'email appena verificata. */
+  mergeThread(from: string, to: string): Promise<void>;
+  lines(thread: string, limit?: number): Promise<ChatLine[]>;
+  addLine(l: ChatLine): Promise<void>;
   messages(limit?: number): Promise<Message[]>;
   addMessage(m: Omit<Message, "id" | "at">): Promise<void>;
   log(limit?: number): Promise<LogEntry[]>;
@@ -35,12 +45,11 @@ const mergeSettings = (s: Partial<Settings> | null | undefined): Settings => ({ 
 export const uid = (n = 9) => randomBytes(n).toString("base64url");
 const PENDING_TTL = 10 * 60_000;
 
-/** Un blocco scaduto libera il gommone: qui lo consideriamo annullato ovunque. */
-export const expired = (b: Booking) => b.status === "hold" && !!b.holdUntil && Date.parse(b.holdUntil) < Date.now();
+export { expired };
 export const live = (b: Booking) => b.status !== "cancelled" && !expired(b);
 
 // ───────────────────────── file / memoria
-type Db = { settings: Partial<Settings>; units: Unit[]; bookings: Booking[]; messages: Message[]; log: LogEntry[]; pending: Record<string, { at: number; data: unknown }> };
+type Db = { settings: Partial<Settings>; units: Unit[]; bookings: Booking[]; messages: Message[]; log: LogEntry[]; pending: Record<string, { at: number; data: unknown }>; threads: Thread[]; lines: ChatLine[] };
 const G = globalThis as unknown as { __lsb?: { db: Db | null; queue: Promise<unknown> } };
 G.__lsb ??= { db: null, queue: Promise.resolve() };
 const mem = G.__lsb;
@@ -51,9 +60,9 @@ async function open(): Promise<Db> {
   try {
     mem.db = JSON.parse(await fs.readFile(FILE, "utf8")) as Db;
   } catch {
-    mem.db = { settings: {}, units: structuredClone(DEFAULT_UNITS), bookings: process.env.DEMO_DATA === "0" ? [] : demoBookings(), messages: [], log: [], pending: {} };
+    mem.db = { settings: {}, units: structuredClone(DEFAULT_UNITS), bookings: process.env.DEMO_DATA === "0" ? [] : demoBookings(), messages: [], log: [], pending: {}, threads: [], lines: [] };
   }
-  mem.db.pending ??= {};
+  mem.db.pending ??= {}; mem.db.threads ??= []; mem.db.lines ??= [];
   return mem.db;
 }
 /** Tutte le scritture passano in coda: due richieste insieme non possono prendere lo stesso gommone. */
@@ -84,6 +93,14 @@ const fileStore: Store = {
   booking: async (c) => (await open()).bookings.find((b) => b.code === c) ?? null,
   insert: (b) => write((d) => { if (clash(d, b)) throw new Conflict(); d.bookings.push(b); }),
   update: (b) => write((d) => { if (b.status !== "cancelled" && clash(d, b)) throw new Conflict(); const i = d.bookings.findIndex((x) => x.code === b.code); if (i >= 0) d.bookings[i] = b; }),
+  bookingsOf: async (e) => (await open()).bookings.filter((b) => b.email === e && b.status !== "block").sort((x, y) => x.day.localeCompare(y.day)),
+  refunds: async () => (await open()).bookings.filter((b) => b.refund && b.refund.due > 0 && !b.refund.done),
+  threads: async (n = 40) => [...(await open()).threads].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, n),
+  thread: async (id) => (await open()).threads.find((t) => t.id === id) ?? null,
+  saveThread: (t) => write((d) => { const i = d.threads.findIndex((x) => x.id === t.id); if (i < 0) d.threads.push(t); else d.threads[i] = t; }),
+  mergeThread: (a, z) => write((d) => { d.lines.forEach((l) => { if (l.thread === a) l.thread = z; }); d.threads = d.threads.filter((t) => t.id !== a); }),
+  lines: async (id, n = 80) => (await open()).lines.filter((l) => l.thread === id).slice(-n),
+  addLine: (l) => write((d) => { d.lines.push(l); d.lines = d.lines.slice(-4000); }),
   messages: async (n = 60) => (await open()).messages.slice(-n).reverse(),
   addMessage: (m) => write((d) => { d.messages.push({ ...m, id: uid(), at: new Date().toISOString() }); d.messages = d.messages.slice(-400); }),
   log: async (n = 60) => (await open()).log.slice(-n).reverse(),
@@ -116,6 +133,14 @@ function supaStore(c: SupabaseClient): Store {
     booking: async (code) => { const r = ok(await c.from("lsb_bookings").select("data,status").eq("code", code).maybeSingle()) as { data: Booking; status: string } | null; return r && read(r); },
     insert: async (b) => { await freeExpired(b); ok(await c.from("lsb_bookings").insert(row(b))); },
     update: async (b) => { if (b.status !== "cancelled") await freeExpired(b); ok(await c.from("lsb_bookings").update(row(b)).eq("code", b.code)); },
+    bookingsOf: async (e) => (ok(await c.from("lsb_bookings").select("data,status").eq("data->>email", e).neq("status", "block").order("day").limit(100)) as { data: Booking; status: string }[]).map(read),
+    refunds: async () => (ok(await c.from("lsb_bookings").select("data,status").eq("status", "cancelled").eq("data->refund->>done", "false").limit(100)) as { data: Booking; status: string }[]).map(read).filter((b) => (b.refund?.due ?? 0) > 0),
+    threads: async (n = 40) => (ok(await c.from("lsb_threads").select("data").order("updated_at", { ascending: false }).limit(n)) as { data: Thread }[]).map((r) => r.data),
+    thread: async (id) => (ok(await c.from("lsb_threads").select("data").eq("id", id).maybeSingle()) as { data: Thread } | null)?.data ?? null,
+    saveThread: async (t) => { ok(await c.from("lsb_threads").upsert({ id: t.id, data: t, updated_at: t.updatedAt })); },
+    mergeThread: async (a, z) => { ok(await c.from("lsb_lines").update({ thread: z }).eq("thread", a)); ok(await c.from("lsb_threads").delete().eq("id", a)); },
+    lines: async (id, n = 80) => (ok(await c.from("lsb_lines").select("id,thread,at,data").eq("thread", id).order("at", { ascending: false }).limit(n)) as { id: string; thread: string; at: string; data: Omit<ChatLine, "id" | "thread" | "at"> }[]).map((r) => ({ ...r.data, id: r.id, thread: r.thread, at: r.at })).reverse(),
+    addLine: async ({ id, thread, at, ...data }) => { ok(await c.from("lsb_lines").insert({ id, thread, at, data })); },
     messages: async (n = 60) => (ok(await c.from("lsb_messages").select("id,at,data").order("at", { ascending: false }).limit(n)) as { id: string; at: string; data: Message }[]).map((r) => ({ ...r.data, id: r.id, at: r.at })),
     addMessage: async (m) => { ok(await c.from("lsb_messages").insert({ id: uid(), data: m })); },
     log: async (n = 60) => ok(await c.from("lsb_log").select("at,who,text").order("at", { ascending: false }).limit(n)) as LogEntry[],

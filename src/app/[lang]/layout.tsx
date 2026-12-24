@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
 import "../globals.css";
+import { ChatDock } from "@/components/ChatDock";
 import { Header } from "@/components/Header";
 import { LogoDefs } from "@/components/Logo";
 import { dict, isLang, LANGS } from "@/lib/i18n";
@@ -30,6 +31,7 @@ export default async function Layout({ children, params }: P & { children: React
         {banner && <p className="banner" role="status">{banner}</p>}
         <Header lang={lang} d={d} />
         {children}
+        <ChatDock lang={lang} d={d} />
       </body>
     </html>
   );

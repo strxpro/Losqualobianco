@@ -7,7 +7,7 @@ import type { Sea, Zone } from "@/gl/sea";
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Sfondo vivo, scroll morbido, rivelazioni e preloader. */
-export function Shell({ intro = false, skipLabel }: { intro?: boolean; skipLabel: string }) {
+export function Shell({ intro = false, water = true, skipLabel }: { intro?: boolean; water?: boolean; skipLabel: string }) {
   const seaRef = useRef<HTMLCanvasElement>(null);
   const introRef = useRef<HTMLCanvasElement>(null);
   const [show, setShow] = useState(intro);
@@ -24,7 +24,7 @@ export function Shell({ intro = false, skipLabel }: { intro?: boolean; skipLabel
         const [k, tex, sh] = (el.dataset.zone ?? "paper").split(":");
         return { el, top: el.getBoundingClientRect().top + scrollY, tex: k === "sea" ? tex : null, shade: Number(sh ?? 0) };
       });
-      tones = zones.map((z) => ({ top: z.top, dark: z.tex !== null }));
+      tones = zones.map((z) => ({ top: z.top, dark: z.tex !== null || z.el.hasAttribute("data-dark") }));
       docH = Math.max(1, document.documentElement.scrollHeight - innerHeight);
       if (sea) { sea.zones = zones; sea.resize(); }
       dirty = true;
@@ -96,8 +96,9 @@ export function Shell({ intro = false, skipLabel }: { intro?: boolean; skipLabel
     skip.current = () => hurry();
 
     (async () => {
-      const mod = import("@/gl/sea"), bail = setTimeout(() => { finish(); }, 10000);
+      const mod = water ? import("@/gl/sea") : new Promise<never>(() => undefined), bail = setTimeout(() => { finish(); }, 10000);
       const wake = async () => {
+        if (!water) return measure();
         const { Sea: S } = await mod;
         if (dead) return;
         sea = new S(seaRef.current!);
@@ -140,7 +141,7 @@ export function Shell({ intro = false, skipLabel }: { intro?: boolean; skipLabel
       sea?.dispose();
       html.classList.remove("gl", "lock");
     };
-  }, [intro]);
+  }, [intro, water]);
 
   return (
     <>

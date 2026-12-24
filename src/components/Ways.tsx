@@ -1,12 +1,15 @@
+"use client";
 import Image from "next/image";
 import Link from "next/link";
+import { useState } from "react";
 import { BOATS, eur, fromPrice, TOUR_IDS } from "@/lib/fleet";
 import type { Dict, Lang } from "@/lib/i18n";
 import type { Settings } from "@/lib/types";
 import { Tx } from "./Tx";
 
-/** La prima scelta vera: chi guida. Tre foto, tre risposte. */
+/** Chi guida? Tre carte in una schermata sola: ne tocchi una e si apre. Si muovono solo trasformazioni, niente salti. */
 export function Ways({ lang, d, s }: { lang: Lang; d: Dict; s: Settings }) {
+  const [on, setOn] = useState(0);
   const W = [
     { who: "no", t: d.nolic, img: "baia", pos: "54% 100%", max: BOATS.lomac.max, from: fromPrice(s, "lomac") },
     { who: "yes", t: d.withlic, img: "navigazione", pos: "44% 60%", max: BOATS.c960.max, from: fromPrice(s, "c735") },
@@ -15,13 +18,13 @@ export function Ways({ lang, d, s }: { lang: Lang; d: Dict; s: Settings }) {
   return (
     <section id="guida" className="ways" data-zone="paper">
       <Tx text={d.bk_who} className="wrap" />
-      <div className="wy">
+      <div className="wy rv" style={{ "--on": on } as React.CSSProperties}>
         {W.map((w, i) => (
-          <Link key={w.who} href={`/${lang}/prenota?who=${w.who}`} className="way rv" style={{ "--k": i } as React.CSSProperties}>
-            <span className="wy-c"><span className="wy-ph" data-v><Image src={`/foto/${w.img}.webp`} alt="" fill sizes="(max-width: 900px) 100vw, 50vw" style={{ objectPosition: w.pos }} /></span></span>
-            <span className="wy-t"><b>{w.t}</b><span>{d.upto} {w.max} {d.people} · {d.from} {eur(w.from, lang)}</span></span>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6" /></svg>
-          </Link>
+          <article key={w.who} className="way" data-on={i === on || undefined} data-after={i > on || undefined} style={{ "--k": i } as React.CSSProperties} onMouseEnter={() => setOn(i)}>
+            <Image src={`/foto/${w.img}.webp`} alt="" fill sizes="(max-width: 900px) 100vw, 60vw" style={{ objectPosition: w.pos }} />
+            <button type="button" className="wy-h" aria-expanded={i === on} onClick={() => setOn(i)}><b>{w.t}</b><span>{d.from} {eur(w.from, lang)}</span></button>
+            <div className="wy-b" inert={i !== on}><p>{d.upto} {w.max} {d.people}</p><Link className="bow" href={`/${lang}/prenota?who=${w.who}`}><span>{d.cta}</span></Link></div>
+          </article>
         ))}
       </div>
     </section>

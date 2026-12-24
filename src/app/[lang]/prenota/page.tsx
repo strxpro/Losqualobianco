@@ -1,5 +1,4 @@
 import { Booking } from "@/components/Booking";
-import { Footer } from "@/components/Footer";
 import { Shell } from "@/components/Shell";
 import { todayRome } from "@/lib/fleet";
 import { dict, type Lang } from "@/lib/i18n";
@@ -11,9 +10,8 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const settings = await store().settings();
   return (
     <>
-      <Shell skipLabel={d.skip} />
-      <main id="main" data-zone="paper"><Booking lang={lang} d={d} first={nextSeasonDay()} today={todayRome()} settings={settings} init={{ who: one("who"), pax: one("pax"), day: one("day"), boat: one("boat"), tour: one("tour"), route: one("route") }} /></main>
-      <Footer d={d} />
+      <Shell water={false} skipLabel={d.skip} />
+      <main id="main" data-zone="paper" data-dark={settings.bookingOpen || undefined}><Booking lang={lang} d={d} first={nextSeasonDay()} today={todayRome()} settings={settings} init={{ who: one("who"), pax: one("pax"), day: one("day"), boat: one("boat"), tour: one("tour"), route: one("route") }} /></main>
     </>
   );
 }

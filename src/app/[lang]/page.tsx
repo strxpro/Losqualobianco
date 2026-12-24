@@ -24,7 +24,7 @@ export default async function Home({ params }: { params: Promise<{ lang: string 
         <Beach d={d} />
         <Steps d={d} pct={s.depositPct} />
       </main>
-      <Footer d={d} />
+      <Footer lang={lang} d={d} />
     </>
   );
 }

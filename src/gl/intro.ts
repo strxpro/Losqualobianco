@@ -1,5 +1,6 @@
 import gsap from "gsap";
 import { LOGO_ARC, LOGO_H, LOGO_SHARK, LOGO_TEXT, LOGO_W } from "@/lib/logo";
+import { BODY, parse, trace, type Sub } from "./vector";
 
 /**
  * Preloader: lo squalo del logo (proprio quel tracciato, piegato lungo una circonferenza) fa un giro,
@@ -10,32 +11,7 @@ import { LOGO_ARC, LOGO_H, LOGO_SHARK, LOGO_TEXT, LOGO_W } from "@/lib/logo";
 const TAU = Math.PI * 2;
 const CX = 1130, CY = 880, R = 870;          // la circonferenza dell'arco del logo
 const HX = 950, HY = 600;                    // il centro dello squalo, a riposo
-// sagoma dello squalo: copre l'arco quando ci passa davanti
-const BODY = Float32Array.from([1264, 40, 1350, 130, 1430, 270, 1480, 420, 1555, 520, 1596, 640, 1585, 760, 1515, 870, 1400, 925, 1150, 935, 1010, 890, 910, 770, 770, 735, 700, 690, 290, 606, 285, 592, 560, 588, 850, 566, 1150, 490, 1290, 450, 1335, 380, 1352, 250, 1312, 110]);
 const BLU = "#1d4a80", PAPER = "#f3f6f8";
-
-type Sub = { p: Float32Array; x0: number; x1: number; y0: number; y1: number };   // M + cubiche, coppie x,y
-function parse(d: string): Sub[] {
-  return d.split(/(?=M)/).filter((s) => s.trim()).map((s) => {
-    const out: number[] = [];
-    let x = 0, y = 0;
-    for (const [, c, a] of s.matchAll(/([MCLZ])([^MCLZ]*)/g)) {
-      const n = (a.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
-      if (c === "M") { [x, y] = n; out.push(x, y); }
-      else if (c === "C") for (let i = 0; i + 5 < n.length; i += 6) { out.push(...n.slice(i, i + 6)); x = n[i + 4]; y = n[i + 5]; }
-      else if (c === "L") for (let i = 0; i + 1 < n.length; i += 2) { const X = n[i], Y = n[i + 1]; out.push(x + (X - x) / 3, y + (Y - y) / 3, x + ((X - x) * 2) / 3, y + ((Y - y) * 2) / 3, X, Y); x = X; y = Y; }
-    }
-    const p = Float32Array.from(out);
-    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-    for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]); }
-    return { p, x0, x1, y0, y1 };
-  });
-}
-function trace(g: CanvasRenderingContext2D, p: Float32Array, dx = 0, dy = 0) {
-  g.moveTo(p[0] + dx, p[1] + dy);
-  for (let i = 2; i + 5 < p.length; i += 6) g.bezierCurveTo(p[i] + dx, p[i + 1] + dy, p[i + 2] + dx, p[i + 3] + dy, p[i + 4] + dx, p[i + 5] + dy);
-  g.closePath();
-}
 
 export type Intro = { step(dt: number): void; swim(): Promise<void>; open(to: DOMRect | null, onReveal: () => void): Promise<void>; dispose(): void };
 
@@ -48,6 +24,7 @@ export function createIntro(canvas: HTMLCanvasElement, opts?: { manual?: boolean
   const shark = parse(LOGO_SHARK), arc = parse(LOGO_ARC), warped = shark.map((s) => new Float32Array(s.p.length));
   // lettere: i buchi (O, A, R…) viaggiano con la loro lettera
   const subs = parse(LOGO_TEXT), inside = (a: Sub, b: Sub) => a !== b && a.x0 >= b.x0 && a.x1 <= b.x1 && a.y0 >= b.y0 && a.y1 <= b.y1;
+  const big = shark.reduce((m, s, i) => (s.p.length > shark[m].p.length ? i : m), 0);
   const letters = subs.filter((s) => !subs.some((o) => inside(s, o))).map((s) => ({ s, parts: [s, ...subs.filter((o) => inside(o, s))], row: s.y0 < 1050 ? 0 : s.y0 < 1450 ? 1 : 2, k: 0 }));
   letters.sort((a, b) => a.row - b.row || a.s.x0 - b.s.x0);
   const ROW = [[805, 1020], [1085, 1425], [1495, 1765]];
@@ -55,10 +32,10 @@ export function createIntro(canvas: HTMLCanvasElement, opts?: { manual?: boolean
   const lw = Math.min(W * 0.62, H * 0.5, 400), z1 = lw / LOGO_W;
   const S = {
     arc: 0,           // giri percorsi dal centro dello squalo (0 = lato sinistro del cerchio)
+    t: 0,             // tempo della nuotata, 0…1
     k: 0.5,           // scala dello squalo in viaggio
     land: 0,          // 0 in viaggio, 1 al suo posto nel logo
     wave: 1,          // quanto si muove il corpo
-    speed: 9,
     trail: 1,         // opacità della scia
     cut: 0,           // la parte bassa del cerchio si ritira e resta l'arco
     z: z1 * 1.28, cx: CX, cy: CY,
@@ -66,6 +43,16 @@ export function createIntro(canvas: HTMLCanvasElement, opts?: { manual?: boolean
   };
   // parte appena sotto il bordo dello schermo
   S.arc = -Math.min(1.1, (H / 2 / S.z + 330) / R / TAU);
+  /*
+   * Speed ramp: entra di scatto, rallenta quasi fino a fermarsi mentre la camera gli va addosso,
+   * riparte fortissimo per il giro e frena sul suo posto. La curva è la velocità; la posizione è il suo integrale.
+   */
+  const V: [number, number][] = [[0, 3.1], [0.13, 2.1], [0.24, 0.3], [0.43, 0.24], [0.53, 1.5], [0.64, 3.9], [0.76, 2.9], [0.89, 0.8], [1, 0]];
+  const speedAt = (t: number) => { let i = 0; while (i < V.length - 2 && t > V[i + 1][0]) i++; const [a, u] = V[i], [b, w] = V[i + 1], k = Math.min(1, Math.max(0, (t - a) / (b - a))); return u + (w - u) * k * k * (3 - 2 * k); };
+  const N = 240, sum = new Float32Array(N + 1);
+  for (let i = 1; i <= N; i++) sum[i] = sum[i - 1] + (speedAt((i - 1) / N) + speedAt(i / N)) / 2;
+  const A0 = S.arc, A1 = 1.27, arcAt = (t: number) => { const x = Math.min(1, Math.max(0, t)) * N, i = Math.min(N - 1, Math.floor(x)); return A0 + ((A1 - A0) * (sum[i] + (sum[i + 1] - sum[i]) * (x - i))) / sum[N]; };
+  let vel = 0;
   const body = new Float32Array(BODY.length);
   let ph = 0, time = 0, raf = 0, dead = false, home: DOMRect | null = null;
 
@@ -109,7 +96,7 @@ export function createIntro(canvas: HTMLCanvasElement, opts?: { manual?: boolean
           const a = lo + ((hi - lo) * i) / N, b = lo + ((hi - lo) * (i + 1)) / N;
           if (b <= a) break;
           g.globalAlpha = 0.2 * S.trail * Math.min(1, (i + 1) / 10) * Math.min(1, (N - i) / 4 + 0.2);
-          g.lineWidth = 16;
+          g.lineWidth = 16 * (1 + Math.min(1.8, vel * 0.32));
           g.lineCap = "butt";
           g.beginPath(); g.arc(CX, CY, R, a, b + 0.0015); g.stroke();
         }
@@ -119,6 +106,14 @@ export function createIntro(canvas: HTMLCanvasElement, opts?: { manual?: boolean
       g.beginPath(); g.moveTo(CX, CY); g.arc(CX, CY, R * 1.4, from, Math.min(to, from + TAU - 0.001)); g.closePath(); g.clip();
       g.beginPath(); for (const s of arc) trace(g, s.p); g.fill();
       g.restore();
+    }
+    // echi: quando va forte si lascia dietro la propria sagoma
+    if (vel > 1.5 && S.land < 0.5) for (let e = 3; e >= 1; e--) {
+      g.globalAlpha = Math.min(1, (vel - 1.5) / 1.5) * (0.2 - e * 0.045);
+      const a0 = (S.arc - e * vel * 0.0085) * TAU, s = shark[big], o = warped[big];
+      for (let i = 0; i < s.p.length; i += 2) warp(s.p[i], s.p[i + 1], o, i, a0);
+      g.beginPath(); trace(g, o); g.fill("evenodd");
+      g.globalAlpha = 1;
     }
     if (S.fly < 0.001 || S.land < 1) { const a0 = S.arc * TAU; shark.forEach((s, j) => { const o = warped[j]; for (let i = 0; i < s.p.length; i += 2) warp(s.p[i], s.p[i + 1], o, i, a0); }); }
     if (col === BLU && S.land < 1) {
@@ -141,7 +136,9 @@ export function createIntro(canvas: HTMLCanvasElement, opts?: { manual?: boolean
   };
   const step = (dt: number) => {
     time += dt;
-    ph += dt * S.speed;
+    vel = S.t < 1 ? speedAt(S.t) : 0;
+    S.arc = arcAt(S.t);
+    ph += dt * (4.5 + vel * 5.2);
     const [z, ox, oy] = cam();
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.globalCompositeOperation = "source-over";
@@ -172,16 +169,18 @@ export function createIntro(canvas: HTMLCanvasElement, opts?: { manual?: boolean
     step,
     swim: () => new Promise((done) => {
       gsap.timeline({ onComplete: done })
-        // un quarto per arrivare in cima, poi il giro completo
-        .to(S, { arc: 1.27, duration: 2.3, ease: "sine.inOut" }, 0)
-        .to(S, { speed: 12, duration: 0.8 }, 0.2)
-        .to(S, { land: 1, k: 1, duration: 0.85, ease: "power2.inOut" }, 1.62)
-        .to(S, { cut: 1, duration: 0.75, ease: "power2.inOut" }, 1.7)
-        .to(S, { trail: 0, duration: 0.5, ease: "power1.in" }, 2.05)
-        .to(S, { z: z1, cx: 1000, cy: 875, duration: 0.95, ease: "power3.inOut" }, 1.62)
-        .to(S, { wave: 0, duration: 0.75, ease: "power2.out" }, 2.15)
-        .to(S, { rip: 1, duration: 1.1, ease: "power2.out" }, 2.3)
-        .to(letters, { k: 1, duration: 0.62, stagger: 0.034, ease: "power4.out" }, 2.3);
+        .to(S, { t: 1, duration: 3, ease: "none" }, 0)
+        // la camera: addosso durante il rallentatore, via di colpo quando riparte
+        .to(S, { z: z1 * 2.7, cx: 600, cy: 300, duration: 0.95, ease: "power2.inOut" }, 0.32)
+        .to(S, { k: 0.6, duration: 0.95, ease: "power2.inOut" }, 0.32)
+        .to(S, { z: z1 * 1.12, cx: CX, cy: CY, k: 0.5, duration: 0.62, ease: "power3.inOut" }, 1.36)
+        .to(S, { land: 1, k: 1, duration: 0.8, ease: "power2.inOut" }, 2.24)
+        .to(S, { cut: 1, duration: 0.7, ease: "power2.inOut" }, 2.3)
+        .to(S, { trail: 0, duration: 0.45, ease: "power1.in" }, 2.6)
+        .to(S, { z: z1, cx: 1000, cy: 875, duration: 0.9, ease: "power3.inOut" }, 2.24)
+        .to(S, { wave: 0, duration: 0.7, ease: "power2.out" }, 2.72)
+        .to(S, { rip: 1, duration: 1.1, ease: "power2.out" }, 2.86)
+        .to(letters, { k: 1, duration: 0.6, stagger: 0.03, ease: "power4.out" }, 2.84);
     }),
     open: (to, onReveal) => new Promise((done) => {
       home = to;

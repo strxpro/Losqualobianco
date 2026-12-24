@@ -78,6 +78,7 @@ async function offline(q0: string, who: string, origin: string): Promise<Reply> 
     if (/(togli|usu[nń]).*(avviso|baner|banner)/.test(q)) return plan([{ name: "set_banner", args: { it: "" } }], who);
     const b = q0.match(/(?:avviso|banner|baner)\s*:?\s*(.+)/i);
     if (b) return plan([{ name: "set_banner", args: { it: b[1].trim() } }], who);
+    if (/messagg|wiadomo|clienti in attesa|odpowied/.test(q)) return { text: await run("inbox", {}, who, origin) };
     if (/meteo|vento|onda|pogod|wiatr/.test(q)) return { text: await run("sea", {}, who, origin) };
     if (/liber|disponib|woln/.test(q) && d) return { text: await run("availability", { from: d }, who, origin) };
     if (d) return { text: await run("day_report", { day: d }, who, origin) };

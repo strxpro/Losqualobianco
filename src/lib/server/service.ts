@@ -2,8 +2,9 @@ import "server-only";
 import { addDays, BOARDING, BOAT_IDS, BOATS, isDay, rentalPrice, season, todayRome, TOUR_IDS, tourPrice, TOURS, tourSeason } from "../fleet";
 import { STOPS } from "../geo";
 import { isLang } from "../i18n";
-import type { BoatId, Booking, DayAvail, TourId } from "../types";
-import { notifyConfirmed, notifyStaff, notifyWeather } from "./notify";
+import { canCancel, canMove, hoursLeft, refundOf } from "../rules";
+import type { BoatId, Booking, Crew, DayAvail, TourId } from "../types";
+import { notifyCancelled, notifyConfirmed, notifyStaff, notifyWeather } from "./notify";
 import { Conflict, expired, live, store, uid } from "./store";
 
 export class Bad extends Error { constructor(public code: string, public fields: string[] = []) { super(code); } }
@@ -99,7 +100,7 @@ export async function answerWeather(b: Booking, pick: string | null, origin: str
   if (b.status !== "weather") throw new Bad("state");
   const st = store();
   if (pick === null) {
-    const n: Booking = { ...b, status: "cancelled", note: [b.note, "Rimborso completo richiesto (maltempo)"].filter(Boolean).join(" · ") };
+    const n: Booking = { ...b, status: "cancelled", refund: { due: b.paid, done: false }, note: [b.note, "Rimborso completo richiesto (maltempo)"].filter(Boolean).join(" · ") };
     await st.update(n);
     await st.addLog("cliente", `${b.code}: chiede il rimborso completo di €${b.paid}`);
     await notifyStaff(`💶 ${b.code}: ${b.name} preferisce il rimborso completo (€${b.paid})`);
@@ -133,9 +134,51 @@ export async function blockUnit(unitId: string, day: string, note: string): Prom
 export async function cancelBooking(codeStr: string, who: string): Promise<Booking> {
   const st = store(), b = await st.booking(codeStr.toUpperCase());
   if (!b) throw new Bad("notfound");
-  const n: Booking = { ...b, status: "cancelled" };
+  const n: Booking = { ...b, status: "cancelled", refund: b.paid > 0 ? { due: b.paid, done: false } : undefined };
   await st.update(n);
   await st.addLog(who, `${b.status === "block" ? "Sbloccato" : "Annullata"} ${b.code} (${b.unitId}, ${b.day})`);
   return n;
+}
+
+// ───────────────────────── quello che il cliente può fare da solo
+export { canCancel, canMove, hoursLeft, refundOf };
+
+export async function guestCancel(b: Booking, origin: string): Promise<Booking> {
+  if (!canCancel(b)) throw new Bad("state");
+  const due = refundOf(b), n: Booking = { ...b, status: "cancelled", refund: due > 0 ? { due, done: false } : undefined };
+  await store().update(n);
+  await store().addLog("cliente", `${b.code}: annullata dal cliente, rimborso €${due}`);
+  await Promise.allSettled([notifyCancelled(n, origin), notifyStaff(`❌ ${b.code}: ${b.name} ha annullato (${b.day}). Rimborso da fare: €${due}`)]);
+  return n;
+}
+/** Date libere allo stesso prezzo: il cliente si sposta da solo senza cambiare importo. */
+export async function guestDays(b: Booking): Promise<string[]> {
+  if (!canMove(b)) return [];
+  const se = b.tour ? tourSeason : season;
+  return (await freeDays(b, 24)).filter((d) => se(d) === se(b.day)).sort((p, q) => Math.abs(Date.parse(p) - Date.parse(b.day)) - Math.abs(Date.parse(q) - Date.parse(b.day))).slice(0, 8).sort();
+}
+export async function guestMove(b: Booking, day: string, origin: string): Promise<Booking> {
+  if (!(await guestDays(b)).includes(day)) throw new Bad("taken");
+  const n = await moveBooking(b, day);
+  await store().addLog("cliente", `${b.code}: spostata dal ${b.day} al ${day}`);
+  await Promise.allSettled([notifyConfirmed(n, origin), notifyStaff(`🔁 ${b.code}: ${b.name} si sposta dal ${b.day} al ${day}`)]);
+  return n;
+}
+export async function invite(b: Booking, name: unknown): Promise<Crew> {
+  const n = clean(name, 40);
+  if (!n) throw new Bad("fields", ["name"]);
+  if ((b.crew?.length ?? 0) >= b.pax - 1) throw new Bad("full");
+  const c: Crew = { id: uid(6), name: n, token: uid(15), state: "invited" };
+  await store().update({ ...b, crew: [...(b.crew ?? []), c] });
+  return c;
+}
+export const uninvite = (b: Booking, id: string) => store().update({ ...b, crew: (b.crew ?? []).filter((c) => c.id !== id) });
+/** L'invitato apre il suo link personale. */
+export async function crewOf(codeStr: string, g: string): Promise<{ b: Booking; me: Crew } | null> {
+  const b = await store().booking(codeStr.toUpperCase()), me = g.length > 8 ? b?.crew?.find((c) => c.token === g) : undefined;
+  return b && me ? { b, me } : null;
+}
+export async function rsvp(b: Booking, me: Crew, yes: boolean) {
+  await store().update({ ...b, crew: b.crew!.map((c) => (c.id === me.id ? { ...c, state: yes ? ("in" as const) : ("out" as const) } : c)) });
 }
 export { live, expired };

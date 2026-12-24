@@ -9,25 +9,34 @@ Next.js 16, React 19, Three.js, GSAP, Lenis. Projekt demonstracyjny: `noindex`, 
 npm install
 npm run dev        # http://localhost:3000, panel: /admin (hasło lokalnie: demo)
 npm run build && npm start
-npm test           # ceny z cennika 2026, sezony, komplet tłumaczeń
+npm test           # ceny, sezony, zwroty, rozpoznawanie dat, komplet tłumaczeń
 ```
 
 Bez żadnych kluczy działa wszystko oprócz prawdziwej wysyłki: maile i Telegram zapisują się w panelu jako „simulato”.
 
+## Co jest w środku
+
+- **Rezerwacja** `/pl/prenota`: pięć kroków, zdjęcia klienta, cena na bieżąco, blokada łodzi na 15 minut, zaliczka (symulacja).
+- **Strefa gościa** `/pl/area`: logowanie kodem z e-maila, bez hasła. Rezerwacje, zmiana dnia, rezygnacja z wyliczonym zwrotem, wiadomości, zaproszenia dla znajomych (każdy dostaje własny link i nie widzi cen).
+- **Czat** (płetwa na każdej stronie): asystent podaje ceny i wolne łodzie, pokazuje rezerwacje po potwierdzeniu e-maila, a zmianę lub anulowanie robi dopiero po kliknięciu. Jedno kliknięcie przekazuje rozmowę ludziom.
+- **Panel** `/admin`: Oggi (co trzeba zrobić teraz), Messaggi (rozmowy z klientami, przełącznik AI / wy), Flotta, Altro. Żółta płetwa otwiera asystenta załogi.
+- Zwroty: 100% do 72 h przed, 50% do 48 h, potem 0. Zła pogoda: zawsze 100%. Reguły: `src/lib/rules.ts`. Same przelewy robi człowiek, panel pilnuje listy.
+
 ## Na serwer
 
 1. Vercel: zaimportuj repo. Własny serwer: `npm run build && npm start`, dane w `.data/db.json` (albo `DATA_DIR`).
-2. Ustaw `ADMIN_PASSWORD`. Bez niej panel na produkcji jest zamknięty.
-3. Na Vercelu podłącz Supabase (`supabase/schema.sql` → SQL Editor). Bez bazy serverless gubi rezerwacje między instancjami.
+2. Ustaw `ADMIN_PASSWORD` (bez niego panel na produkcji jest zamknięty) i `SESSION_SECRET` (podpisuje logowanie gości).
+   Bez SMTP i bez bazy kod logowania pokazuje się na ekranie: to dobre na demo, nie na prawdziwych klientów.
+3. Na Vercelu podłącz Supabase (`supabase/schema.sql` → SQL Editor; plik można uruchomić ponownie, dodaje tylko to, czego brakuje). Bez bazy serverless gubi rezerwacje między instancjami.
 4. Reszta zmiennych: `.env.example`. Nazwy jak w Spabi2.
 
 ## Telegram + Groq
 
 1. Wpisz `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_ADMIN_CHAT_IDS`, `GROQ_API_KEY`.
-2. Panel → Assistente → „Collega il bot a questo sito”.
+2. Panel → Altro → Collegamenti → „Collega il bot a questo sito”.
 3. Pisz lub nagrywaj głosówki, też po polsku. Każda zmiana czeka na przycisk „Conferma”.
 
-Bot i panel używają tej samej listy akcji: `src/lib/bot/tools.ts`.
+Bot i panel używają tej samej listy akcji: `src/lib/bot/tools.ts`. Bez `GROQ_API_KEY` oba asystenty rozumieją tylko najczęstsze pytania i proste polecenia.
 
 ## Gdzie co jest
 
@@ -38,6 +47,10 @@ Bot i panel używają tej samej listy akcji: `src/lib/bot/tools.ts`.
 | `src/gl/sea.ts` | tło: morze, linia brzegu, morf między zdjęciami |
 | `src/components/Tx.tsx` | tytuły, w których litery wchodzą jak na fali |
 | `src/components/Booking.tsx` | rezerwacja: jedno pytanie na ekran |
+| `src/gl/photo.ts` | zdjęcia z falującą wodą i przejściem jak fala |
+| `src/components/ChatDock.tsx`, `Trip.tsx`, `Area.tsx` | czat i strefa gościa |
+| `src/lib/bot/concierge.ts` | asystent klientów i jego narzędzia |
+| `src/components/admin/`, `src/app/admin/admin.css` | panel Liquid Glass |
 | `src/gl/map.ts` | mapa 3D i trasy omijające ląd |
 | `src/lib/fleet.ts` | flota, cennik, sezony |
 | `src/lib/i18n.ts` | it, en, de, fr, es, pl |
@@ -50,6 +63,7 @@ Bot i panel używają tej samej listy akcji: `src/lib/bot/tools.ts`.
 - zaliczka 30%
 - Capelli 7.35: cennik mówi 8 osób, strona 10. Demo trzyma się cennika
 - ceny Exclusive Tour pochodzą z listy 2025
+- zasady zwrotów i to, czy goście mają sami zmieniać dzień (72 h przed, ta sama cena)
 - godziny: noleggio 9:00–17:00 z cennika, obecny widget pokazuje 18:00
 
 ## Prawa

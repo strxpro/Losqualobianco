@@ -1,14 +1,14 @@
 import "server-only";
 import nodemailer from "nodemailer";
 import { BOARDING_NAME, BOATS, eur } from "../fleet";
-import { dict, fill, fmtDay } from "../i18n";
+import { dict, fill, fmtDay, type Lang } from "../i18n";
 import type { Booking } from "../types";
 import { store } from "./store";
 
-const mailReady = () => Boolean(process.env.SMTP_USER && process.env.SMTP_PASS);
+export const mailReady = () => Boolean(process.env.SMTP_USER && process.env.SMTP_PASS);
 
 /** Manda l'email se la posta è configurata; altrimenti la registra come "simulata" e si legge dal pannello. */
-async function mail(b: Booking, subject: string, body: string) {
+async function mail(b: Pick<Booking, "email" | "demo"> & { code?: string }, subject: string, body: string, shown = body) {
   let state: "sent" | "simulated" | "failed" = "simulated";
   if (mailReady() && !b.demo) {
     try {
@@ -21,7 +21,7 @@ async function mail(b: Booking, subject: string, body: string) {
       state = "failed";
     }
   }
-  await store().addMessage({ code: b.code, channel: "email", to: b.email, subject, body, state });
+  await store().addMessage({ code: b.code, channel: "email", to: b.email, subject, body: shown, state });
 }
 const vars = (b: Booking, origin: string) => {
   const d = dict(b.lang);
@@ -33,6 +33,10 @@ const vars = (b: Booking, origin: string) => {
 export async function notifyConfirmed(b: Booking, origin: string) { const d = dict(b.lang), v = vars(b, origin); await mail(b, fill(d.ms_conf_s, v), fill(d.ms_conf, v)); }
 export async function notifyReminder(b: Booking, origin: string) { const d = dict(b.lang), v = vars(b, origin); await mail(b, fill(d.ms_rem_s, v), fill(d.ms_rem, v)); }
 export async function notifyWeather(b: Booking, origin: string) { const d = dict(b.lang), v = vars(b, origin); await mail(b, fill(d.ms_wea_s, v), fill(d.ms_wea, v)); }
+
+export async function notifyCancelled(b: Booking, origin: string) { const d = dict(b.lang), v = { ...vars(b, origin), back: eur(b.refund?.due ?? 0, b.lang) }; await mail(b, fill(d.ms_can_s, v), fill(d.ms_can, v)); }
+export async function mailCode(email: string, code: string, lang: Lang) { const d = dict(lang); await mail({ email }, d.ms_code_s, fill(d.ms_code, { code }), fill(d.ms_code, { code: "••••••" })); }
+export async function mailReply(email: string, text: string, lang: Lang, origin: string) { const d = dict(lang); await mail({ email }, d.ms_reply_s, fill(d.ms_reply, { text, link: `${origin}/${lang}/area` })); }
 
 export const adminChats = () => (process.env.TELEGRAM_ADMIN_CHAT_IDS || "").split(/[\s,;]+/).filter(Boolean);
 export async function notifyStaff(text: string) {

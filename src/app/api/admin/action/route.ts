@@ -16,6 +16,7 @@ export const POST = (req: Request) => guard(async () => {
     case "move": { const b = await moveBooking(await get(), isDay(x.day) ? x.day : (await get()).day, String(x.unit)); await st.addLog(WHO, `${b.code} → ${b.day}, ${b.unitId}`); return json({ ok: true }); }
     case "block": { await blockUnit(String(x.unit), String(x.day), String(x.note ?? "").slice(0, 80)); await st.addLog(WHO, `Bloccato ${x.unit} il ${x.day}`); return json({ ok: true }); }
     case "cancel": await cancelBooking(String(x.code), WHO); return json({ ok: true });
+    case "refunded": { const b = await get(); if (b.refund) await st.update({ ...b, refund: { ...b.refund, done: true } }); await st.addLog(WHO, `${b.code}: rimborso di €${b.refund?.due ?? 0} fatto`); return json({ ok: true }); }
     case "status": { const to = x.to as Status; if (!["confirmed", "out", "done"].includes(to)) return json({ error: "status" }, 400); const b = await get(); await st.update({ ...b, status: to, paid: to === "done" ? b.total : b.paid }); await st.addLog(WHO, `${b.code}: ${to === "out" ? "in mare" : to === "done" ? "rientrato, saldato" : "confermato"}`); return json({ ok: true }); }
     case "alt": return json({ days: await freeDays(await get()) });
     case "weather": { const days = Array.isArray(x.days) ? x.days.filter(isDay) : null; await proposeWeather(String(x.code), days, origin(req), WHO); return json({ ok: true }); }

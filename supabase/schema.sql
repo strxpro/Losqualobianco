@@ -25,6 +25,12 @@ create table if not exists lsb_bookings (
 -- la regola che evita le doppie prenotazioni vive nel database: un gommone, un giorno, un solo impegno attivo
 create unique index if not exists lsb_one_boat_one_day on lsb_bookings (unit_id, day) where status <> 'cancelled';
 create index if not exists lsb_bookings_day on lsb_bookings (day);
+create index if not exists lsb_bookings_email on lsb_bookings ((data->>'email'));
+-- chat con i clienti: una conversazione per cliente
+create table if not exists lsb_threads (id text primary key, updated_at timestamptz not null default now(), data jsonb not null);
+create index if not exists lsb_threads_updated on lsb_threads (updated_at desc);
+create table if not exists lsb_lines (id text primary key, thread text not null, at timestamptz not null default now(), data jsonb not null);
+create index if not exists lsb_lines_thread on lsb_lines (thread, at);
 create table if not exists lsb_messages (id text primary key, at timestamptz not null default now(), data jsonb not null);
 create table if not exists lsb_log (id bigint generated always as identity primary key, at timestamptz not null default now(), who text not null, text text not null);
 create table if not exists lsb_pending (id text primary key, at timestamptz not null default now(), data jsonb not null);
@@ -33,6 +39,8 @@ create table if not exists lsb_pending (id text primary key, at timestamptz not 
 alter table lsb_settings enable row level security;
 alter table lsb_units enable row level security;
 alter table lsb_bookings enable row level security;
+alter table lsb_threads enable row level security;
+alter table lsb_lines enable row level security;
 alter table lsb_messages enable row level security;
 alter table lsb_log enable row level security;
 alter table lsb_pending enable row level security;

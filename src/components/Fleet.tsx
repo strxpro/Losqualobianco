@@ -26,7 +26,7 @@ export function Fleet({ lang, d, s }: { lang: Lang; d: Dict; s: Settings }) {
         <button type="button" className="arr" data-d="1" aria-label={d.next} onClick={() => go(st.i + 1)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6" /></svg></button>
       </div>
       <div className="wrap fl-b" aria-live="polite">
-        <div key={id} className="fl-n"><Tx as="p" text={b.name} now={seen} /><p className="facts">{d.upto} {b.max} {d.people}<i />{b.licence ? d.withlic : d.nolic}</p></div>
+        <div key={id} className="fl-n" style={{ "--len-n": Math.max(b.name.length, 9) } as React.CSSProperties}><Tx as="p" text={b.name} now={seen} /><p className="facts">{d.upto} {b.max} {d.people}<i />{b.licence ? d.withlic : d.nolic}</p></div>
         <p className="fl-go"><Link className="bow" href={`/${lang}/prenota?who=${b.licence ? "yes" : "no"}&boat=${id}`}><span>{d.book}</span></Link><span>{d.from} <b>{eur(fromPrice(s, id), lang)}</b> {d.aday}</span></p>
       </div>
       <div className="dots">{BOAT_IDS.map((x, n) => <button key={x} type="button" aria-label={BOATS[x].name} aria-current={n === st.i || undefined} onClick={() => go(n)}><i /></button>)}</div>
