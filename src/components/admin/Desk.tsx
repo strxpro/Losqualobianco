@@ -138,7 +138,7 @@ function Site({ s, act }: { s: State; act: Act }) {
       <header className="ad-h"><h1>Sito</h1><a className="btn" href="/it" target="_blank" rel="noreferrer">Apri il sito</a></header>
       <div className="row big"><label className="sw"><input type="checkbox" checked={s.settings.bookingOpen} onChange={(e) => act({ do: "settings", value: { bookingOpen: e.target.checked } }, e.target.checked ? "Prenotazioni aperte" : "Prenotazioni chiuse")} /><span>{s.settings.bookingOpen ? "Prenotazioni online aperte" : "Prenotazioni online chiuse"}</span></label></div>
       <div className="two"><div><h2>Avviso in cima al sito</h2><p>Lascia vuoto per toglierlo. Se manca una lingua, si vede l'italiano.</p>{F({ v: ban, set: setBan })}<button type="button" className="btn" onClick={() => act({ do: "settings", value: { banner: ban } }, "Avviso aggiornato")}>Pubblica avviso</button></div>
-        <div><h2>Titolo della prima schermata</h2><p>Vuoto: resta il titolo originale.</p>{F({ v: hero, set: setHero, ph: (l) => { const d = dict(l); return `${d.h1a} ${d.h1b}`; } })}<button type="button" className="btn" onClick={() => act({ do: "settings", value: { hero } }, "Titolo aggiornato")}>Pubblica titolo</button></div></div>
+        <div><h2>Titolo della prima schermata</h2><p>Vuoto: resta il titolo originale.</p>{F({ v: hero, set: setHero, ph: (l) => dict(l).h1 })}<button type="button" className="btn" onClick={() => act({ do: "settings", value: { hero } }, "Titolo aggiornato")}>Pubblica titolo</button></div></div>
     </section>
   );
 }

@@ -3,7 +3,7 @@
 .adm h1::first-letter { text-transform: uppercase; }
 .adm h2 { font-size: 1.45rem; font-stretch: 106%; letter-spacing: -0.02em; margin-bottom: 0.5rem; }
 .adm h3 { font-size: 1.1rem; margin: 1.3rem 0 0.5rem; }
-.login { min-height: 100svh; display: grid; place-items: center; padding: 1.5rem; background: var(--blu) url(/sea/a25-m.webp) center/cover; }
+.login { min-height: 100svh; display: grid; place-items: center; padding: 1.5rem; background: var(--blu) url(/sea/a22-m.webp) center/cover; }
 .login form { background: var(--carta); padding: 2rem; border-radius: 1rem; display: grid; gap: 1.1rem; width: min(24rem, 100%); }
 .login svg { width: 6rem; color: var(--blu); }
 .login > p { background: var(--carta); padding: 1rem 1.4rem; border-radius: 0.6rem; }

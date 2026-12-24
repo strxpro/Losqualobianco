@@ -6,7 +6,7 @@ import { CONTACT } from "@/lib/fleet";
 import { LANG_NAME, LANGS, type Dict, type Key, type Lang } from "@/lib/i18n";
 import { Logo } from "./Logo";
 
-const NAV: [string, Key][] = [["flotta", "nav_fleet"], ["rotte", "nav_map"], ["tour", "nav_tours"], ["concaverde", "nav_beach"], ["mare", "nav_sea"], ["contatti", "nav_contact"]];
+const NAV: [string, Key][] = [["flotta", "nav_fleet"], ["rotte", "nav_map"], ["concaverde", "nav_beach"], ["contatti", "nav_contact"]];
 
 export function Header({ lang, d }: { lang: Lang; d: Dict }) {
   const [open, setOpen] = useState(false);
@@ -30,14 +30,6 @@ export function Header({ lang, d }: { lang: Lang; d: Dict }) {
     <>
       <header id="head" data-tone="sea" data-open={open || undefined}>
         <Link href={`/${lang}`} className="h-logo" aria-label="Lo Squalo Bianco"><Logo /></Link>
-        {/* la pagina è una giornata: il gommone va dalle 9 alle 17 mentre scorri */}
-        <div id="track" aria-hidden="true">
-          <div className="t-line">
-            <svg viewBox="0 0 300 16" preserveAspectRatio="none"><path d="M0 9Q12.5 3 25 9T50 9T75 9T100 9T125 9T150 9T175 9T200 9T225 9T250 9T275 9T300 9" /></svg>
-            <div className="t-boat"><b id="clock">9:00</b><svg viewBox="0 0 34 14"><path d="M1 4H24C29 4 32 7 33 9.5C30 12.5 26 13 22 13H5C2 13 1 10 1 7Z" /><path d="M10 4V0H16L18 4" /></svg></div>
-          </div>
-          <span>17:00</span>
-        </div>
         <div className="h-right">
           <button ref={btn} type="button" className="h-menu" aria-expanded={open} aria-controls="menu" onClick={() => setOpen(!open)}><i /><span>{open ? d.close : d.menu}</span></button>
           <Link href={`/${lang}/prenota`} className="bow sm"><span>{d.book}</span></Link>

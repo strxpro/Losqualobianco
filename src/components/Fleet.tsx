@@ -1,64 +1,35 @@
 "use client";
-import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
-import { BOAT_IDS, BOATS, eur } from "@/lib/fleet";
-import { ppl, type Dict, type Key, type Lang } from "@/lib/i18n";
-import type { BoatId, SeasonId, Settings } from "@/lib/types";
+import { useEffect, useRef, useState } from "react";
+import { BOAT_IDS, BOATS, eur, fromPrice } from "@/lib/fleet";
+import { type Dict, type Lang } from "@/lib/i18n";
+import type { Settings } from "@/lib/types";
 import { BoatTop } from "./BoatTop";
+import { Tx } from "./Tx";
 
-const SE: SeasonId[] = ["low", "mid", "high"];
-export function Fleet({ lang, d, prices }: { lang: Lang; d: Dict; prices: Settings["prices"] }) {
-  const [pax, setPax] = useState(5), [se, setSe] = useState<SeasonId>("high"), [sel, setSel] = useState<BoatId>("lomac");
-  const price = (id: BoatId) => [...prices[id]].sort((a, b) => a.pax - b.pax).find((r) => pax <= r.pax)?.[se];
-  const b = BOATS[sel], fits = pax <= b.max;
-  const m = (n: number) => n.toLocaleString(lang, { minimumFractionDigits: 2 });
+/** Un gommone alla volta: entra da sinistra, esce a destra. Si cambia con le frecce o con il dito. */
+export function Fleet({ lang, d, s }: { lang: Lang; d: Dict; s: Settings }) {
+  const [st, setSt] = useState<{ i: number; old: number | null; dir: 1 | -1 }>({ i: 0, old: null, dir: 1 }), [seen, setSeen] = useState(false);
+  const box = useRef<HTMLElement>(null), x0 = useRef<number | null>(null);
+  const go = (n: number) => setSt((p) => { const i = (n + BOAT_IDS.length) % BOAT_IDS.length; return i === p.i ? p : { i, old: p.i, dir: n > p.i ? 1 : -1 }; });
+  useEffect(() => { const o = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setSeen(true); o.disconnect(); } }, { threshold: 0.35 }); o.observe(box.current!); return () => o.disconnect(); }, []);
+  useEffect(() => { if (st.old === null) return; const t = setTimeout(() => setSt((p) => ({ ...p, old: null })), 900); return () => clearTimeout(t); }, [st.i, st.old]);
+  const id = BOAT_IDS[st.i], b = BOATS[id];
+  const ride = (n: number, cls: string) => { const q = BOATS[BOAT_IDS[n]]; return <div key={`${n}${cls}`} className={`ride ${cls}`} data-dir={st.dir} aria-hidden="true" style={{ "--S": ((q.len / 9.6) ** 0.6).toFixed(3) } as React.CSSProperties}><div className="float"><BoatTop id={BOAT_IDS[n]} pax={cls === "on" ? q.max : 0} /></div></div>; };
   return (
-    <section id="flotta" className="wrap fleet" data-zone="paper">
-      <div className="fl-top">
-        <h2 className="rv">{d.fl_h}</h2>
-        <p className="rv">{d.fl_p}</p>
+    <section id="flotta" className="fleet" data-zone="paper" ref={box} data-in={seen || undefined}>
+      <Tx text={d.fl_h} className="wrap" />
+      <div className="stage" onPointerDown={(e) => { x0.current = e.clientX; }} onPointerCancel={() => { x0.current = null; }} onPointerUp={(e) => { const dx = x0.current === null ? 0 : e.clientX - x0.current; x0.current = null; if (Math.abs(dx) > 40) go(st.i + (dx < 0 ? 1 : -1)); }}>
+        {seen && st.old !== null && ride(st.old, "off")}
+        {seen && ride(st.i, "on")}
+        <button type="button" className="arr" data-d="-1" aria-label={d.prev} onClick={() => go(st.i - 1)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 6l-6 6 6 6" /></svg></button>
+        <button type="button" className="arr" data-d="1" aria-label={d.next} onClick={() => go(st.i + 1)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6" /></svg></button>
       </div>
-      <div className="fl-ctl">
-        <div className="count">
-          <button type="button" aria-label="−" disabled={pax <= 1} onClick={() => setPax(pax - 1)}>−</button>
-          <output aria-live="polite"><b key={pax}>{pax}</b><span>{ppl(d, lang, pax)}</span></output>
-          <button type="button" aria-label="+" disabled={pax >= 12} onClick={() => setPax(pax + 1)}>+</button>
-        </div>
-        <input type="range" min={1} max={12} value={pax} aria-label={d.bk_many} style={{ "--v": (pax - 1) / 11 } as React.CSSProperties} onChange={(e) => setPax(+e.target.value)} />
-        <fieldset className="seg"><legend>{d.season}</legend>
-          {SE.map((s) => <label key={s}><input type="radio" name="se" checked={se === s} onChange={() => setSe(s)} /><span>{d[`se_${s}` as Key]}<small>{d[`se_${s}_d` as Key]}</small></span></label>)}
-        </fieldset>
+      <div className="wrap fl-b" aria-live="polite">
+        <div key={id} className="fl-n"><Tx as="p" text={b.name} now={seen} /><p className="facts">{d.upto} {b.max} {d.people}<i />{b.licence ? d.withlic : d.nolic}</p></div>
+        <p className="fl-go"><Link className="bow" href={`/${lang}/prenota?who=${b.licence ? "yes" : "no"}&boat=${id}`}><span>{d.book}</span></Link><span>{d.from} <b>{eur(fromPrice(s, id), lang)}</b> {d.aday}</span></p>
       </div>
-      <div className="dock" role="group" aria-label={d.nav_fleet}>
-        {BOAT_IDS.map((id) => {
-          const q = BOATS[id], ok = pax <= q.max, p = price(id);
-          return (
-            <button type="button" key={id} className="berth" data-off={!ok || undefined} aria-pressed={sel === id} onClick={() => setSel(id)} style={{ "--L": q.len, "--B": q.beam } as React.CSSProperties}>
-              <span className="draw"><i className="dim"><em>{m(q.len)} m</em></i><BoatTop id={id} pax={ok ? pax : 0} /></span>
-              <span className="plate">
-                <strong>{q.name}</strong>
-                <span>{q.licence ? d.lic : d.nolic}</span>
-                <span className="pr">{ok && p ? eur(p, lang) : <small>{d.toosmall} {pax}</small>}</span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      <div className="sheet" key={sel}>
-        {b.photo ? <div className="ph"><Image src={`/foto/${b.photo}.webp`} alt={b.model} width={898} height={504} sizes="(max-width: 900px) 100vw, 50vw" /></div> : <div className="ph water" aria-hidden="true"><BoatTop id="jet" pax={Math.min(3, pax)} /></div>}
-        <div className="spec">
-          <h3>{b.model}</h3>
-          <p>{m(b.len)} m{b.hp ? ` · Yamaha ${b.hp} CV` : ""} · {d.upto} {b.max} {d.people} · {b.licence ? d.lic : d.nolic}</p>
-          <table>
-            <thead><tr><th scope="col"><span className="sr">{d.people}</span></th>{SE.map((s) => <th scope="col" key={s} data-on={s === se || undefined}>{d[`se_${s}` as Key]}</th>)}</tr></thead>
-            <tbody>{prices[sel].map((r) => <tr key={r.pax} data-on={(fits && pax <= r.pax && pax > (prices[sel].filter((x) => x.pax < r.pax).at(-1)?.pax ?? 0)) || undefined}><th scope="row">{d.upto} {r.pax}</th>{SE.map((s) => <td key={s} data-on={s === se || undefined}>{eur(r[s], lang)}</td>)}</tr>)}</tbody>
-          </table>
-          <p className="fine">{d.perday}. {d.nofuel}.</p>
-          <p className="gear"><b>{d.onboard}:</b> {b.gear.map((g) => d[`g_${g}` as Key]).join(", ")}.</p>
-          {fits ? <Link className="bow" href={`/${lang}/prenota?who=${b.licence ? "yes" : "no"}&boat=${sel}&pax=${pax}`}><span>{d.choose}</span></Link> : <p className="warn">{d.toosmall} {pax} {d.people}.</p>}
-        </div>
-      </div>
+      <div className="dots">{BOAT_IDS.map((x, n) => <button key={x} type="button" aria-label={BOATS[x].name} aria-current={n === st.i || undefined} onClick={() => go(n)}><i /></button>)}</div>
     </section>
   );
 }

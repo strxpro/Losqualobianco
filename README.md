@@ -33,8 +33,11 @@ Bot i panel używają tej samej listy akcji: `src/lib/bot/tools.ts`.
 
 | | |
 |---|---|
-| `src/gl/preloader.ts`, `shark.ts` | rekin, który zjada logo |
+| `src/gl/intro.ts` | intro: rekin z logo robi kółko i siada na swoim miejscu |
+| `src/gl/shark.ts` | model 3D rekina: jego cień pływa pod wodą w hero (komputer) |
 | `src/gl/sea.ts` | tło: morze, linia brzegu, morf między zdjęciami |
+| `src/components/Tx.tsx` | tytuły, w których litery wchodzą jak na fali |
+| `src/components/Booking.tsx` | rezerwacja: jedno pytanie na ekran |
 | `src/gl/map.ts` | mapa 3D i trasy omijające ląd |
 | `src/lib/fleet.ts` | flota, cennik, sezony |
 | `src/lib/i18n.ts` | it, en, de, fr, es, pl |

@@ -16,7 +16,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     <>
       <Shell skipLabel={d.skip} />
       <main id="main" data-zone="paper"><Trip lang={lang as Lang} d={d} b={pub} token={token} expired={expired(b)} /></main>
-      <Footer lang={lang as Lang} d={d} />
+      <Footer d={d} />
     </>
   );
 }

@@ -17,9 +17,3 @@ export const STOPS: Stop[] = [
   { id: "lavezzi", lon: 9.2498, lat: 41.3392, corsica: true },
   { id: "bonifacio", lon: 9.1480, lat: 41.3850, corsica: true },
 ];
-export const LABELS: { t: string; lon: number; lat: number; water?: boolean }[] = [
-  { t: "Bocche di Bonifacio", lon: 9.235, lat: 41.303, water: true },
-  { t: "Sardegna", lon: 9.215, lat: 41.19 },
-  { t: "Corse", lon: 9.205, lat: 41.403 },
-];
-export const BOARD_GEO: Record<string, [number, number]> = { concaverde: [9.2812, 41.2186], marmorata: [9.236, 41.254], portopozzo: [9.2785, 41.1962], santateresa: [9.1965, 41.2455], gabbiani: [9.317, 41.198] };

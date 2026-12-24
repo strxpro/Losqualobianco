@@ -96,8 +96,8 @@ export class ArchiMap {
 
   resize(w: number, h: number, left = 0) {
     this.w = w; this.h = h; this.left = left; this.r.setSize(w, h, false); this.cam.aspect = w / h;
-    const a = (w - left) / h; if (a < 1 && this.tpo > 0.8) this.tpo = this.po = 0.52; this.dist = Math.max(9.8, 14.6 / Math.max(0.56, Math.min(1.5, a)));
-    this.cam.setViewOffset(w, h, -left / 2, 0, w, h); this.cam.updateProjectionMatrix();
+    const a = (w - left) / h; if (a < 1 && this.tpo > 0.8) this.tpo = this.po = 0.52; this.dist = Math.max(9.8, 14.6 / Math.max(0.515, Math.min(1.5, a)));
+    this.cam.setViewOffset(w, h, -left / 2, a < 1 ? -h * 0.03 : 0, w, h); this.cam.updateProjectionMatrix();
   }
   drag(dx: number, dy: number) { this.taz = Math.max(-0.95, Math.min(0.95, this.taz - dx * 0.0045)); this.tpo = Math.max(0.34, Math.min(1.16, this.tpo - dy * 0.0035)); }
 

@@ -6,10 +6,10 @@ import type { BoatId, PriceRow, SeasonId, Settings, TourId, Unit } from "./types
  *  – prezzi noleggio: "Listino prezzi 2026" · prezzi tour: "Exclusive Tour" (listino 2025 pubblicato)
  * Tutto è modificabile dal pannello; qui c'è solo il punto di partenza.
  */
-export const BOATS: Record<BoatId, { name: string; model: string; len: number; beam: number; hp: number; max: number; licence: boolean; photo?: string; gear: string[] }> = {
-  lomac: { name: "Lomac 6.00", model: "Lomac 6.00 IN", len: 6.0, beam: 2.45, hp: 40, max: 8, licence: false, photo: "lomac-600", gear: ["stereo", "shower", "ladder", "bowpad", "awning", "vests", "map"] },
-  c735: { name: "Capelli 7.35", model: "Capelli Tempest 700 Open", len: 7.35, beam: 2.8, hp: 200, max: 8, licence: true, photo: "capelli-700", gear: ["winch", "gps", "stereo", "shower", "ladder", "bowpad", "awning", "vests", "icebox", "map"] },
-  c960: { name: "Capelli 9.60", model: "Capelli Tempest 900 Open", len: 9.6, beam: 3.2, hp: 300, max: 12, licence: true, photo: "capelli-900", gear: ["winch", "gps", "stereo", "shower", "ladder", "bowstern", "sofa", "awning", "vests", "icebox", "map"] },
+export const BOATS: Record<BoatId, { name: string; model: string; len: number; beam: number; hp: number; max: number; licence: boolean; gear: string[] }> = {
+  lomac: { name: "Lomac 6.00", model: "Lomac 6.00 IN", len: 6.0, beam: 2.45, hp: 40, max: 8, licence: false, gear: ["stereo", "shower", "ladder", "bowpad", "awning", "vests", "map"] },
+  c735: { name: "Capelli 7.35", model: "Capelli Tempest 700 Open", len: 7.35, beam: 2.8, hp: 200, max: 8, licence: true, gear: ["winch", "gps", "stereo", "shower", "ladder", "bowpad", "awning", "vests", "icebox", "map"] },
+  c960: { name: "Capelli 9.60", model: "Capelli Tempest 900 Open", len: 9.6, beam: 3.2, hp: 300, max: 12, licence: true, gear: ["winch", "gps", "stereo", "shower", "ladder", "bowstern", "sofa", "awning", "vests", "icebox", "map"] },
   jet: { name: "WaveRunner", model: "Yamaha WaveRunner", len: 3.35, beam: 1.25, hp: 0, max: 3, licence: true, gear: ["vests"] },
 };
 export const BOAT_IDS = Object.keys(BOATS) as BoatId[];
@@ -38,13 +38,13 @@ export const DEFAULT_SETTINGS: Settings = {
   hero: {},
 };
 
-export const TOURS: Record<TourId, { start: string; end: string; islands: number; corsica: boolean; photo: string }> = {
-  half: { start: "10:00", end: "14:00", islands: 3, corsica: false, photo: "spargi" },
-  halfplus: { start: "10:00", end: "14:00", islands: 4, corsica: false, photo: "cala" },
-  corsicahalf: { start: "10:00", end: "14:00", islands: 0, corsica: true, photo: "bonifacio" },
-  full: { start: "10:00", end: "18:00", islands: 5, corsica: false, photo: "spiaggia-rada" },
-  fullplus: { start: "10:00", end: "18:00", islands: 5, corsica: false, photo: "secca" },
-  corsicafull: { start: "10:00", end: "18:00", islands: 0, corsica: true, photo: "bonifacio" },
+export const TOURS: Record<TourId, { start: string; end: string; islands: number; corsica: boolean }> = {
+  half: { start: "10:00", end: "14:00", islands: 3, corsica: false },
+  halfplus: { start: "10:00", end: "14:00", islands: 4, corsica: false },
+  corsicahalf: { start: "10:00", end: "14:00", islands: 0, corsica: true },
+  full: { start: "10:00", end: "18:00", islands: 5, corsica: false },
+  fullplus: { start: "10:00", end: "18:00", islands: 5, corsica: false },
+  corsicafull: { start: "10:00", end: "18:00", islands: 0, corsica: true },
 };
 export const TOUR_IDS = Object.keys(TOURS) as TourId[];
 

@@ -13,7 +13,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     <>
       <Shell skipLabel={d.skip} />
       <main id="main" data-zone="paper"><Booking lang={lang} d={d} first={nextSeasonDay()} today={todayRome()} settings={settings} init={{ who: one("who"), pax: one("pax"), day: one("day"), boat: one("boat"), tour: one("tour"), route: one("route") }} /></main>
-      <Footer lang={lang} d={d} />
+      <Footer d={d} />
     </>
   );
 }

@@ -30,7 +30,7 @@ vec3 water(sampler2D t,vec2 f,vec2 pan,float ta,float shade,vec2 extra){
   c=mix(c,vec3(.012,.050,.088),shade);
   return c;
 }
-vec3 paper(vec2 f){ vec2 u=vec2(f.x,-(uRes.y-f.y)-uScroll*uPx)/(uPx*vec2(1024.,768.)); float g=texture2D(uG,u).r; vec3 c=vec3(.949,.962,.968); return c*(1.+(g-.5)*.085); }
+vec3 paper(vec2 f){ vec2 u=vec2(f.x,-(uRes.y-f.y)-uScroll*uPx)/(uPx*vec2(1024.,768.)); float g=texture2D(uG,u).r; vec3 c=vec3(.953,.965,.973); vec2 p=vec2(f.x,(uRes.y-f.y)+uScroll*uPx*.6)/(uPx*520.); float k=pow(1.-abs(no(p*1.6+uT*.05)+no(p*2.3-uT*.04)-1.),6.); return c*(1.+(g-.5)*.022)+vec3(.012,.020,.022)*(k-.25); }
 void main(){
   vec2 f=gl_FragCoord.xy; float Y=(uRes.y-f.y)/uPx, X=f.x/uPx; vec3 col;
   bool pa=uZA.x<.5, pb=uZB.x<.5;
@@ -82,6 +82,7 @@ export class Sea {
   zones: Zone[] = [];
   small: boolean;
   shark = false;
+  calm = false;   // solo carta a schermo
 
   constructor(canvas: HTMLCanvasElement) {
     this.small = Math.min(window.innerWidth, window.innerHeight) < 700;
@@ -184,6 +185,7 @@ export class Sea {
       const E = near ? a.top - scroll : inView ? edge : 1e5;
       const pan = (z: Zone, n: Zone | undefined) => 1 - 2 * Math.min(1, Math.max(0, (scroll + this.h - z.top) / ((n ? n.top : z.top + this.h * 1.2) - z.top + this.h)));
       const idx = Z.indexOf(A), idB = Z.indexOf(B);
+      this.calm = !A.tex && !B.tex;
       u.uZA.value.set(A.tex ? 1 : 0, A.shade);
       u.uZB.value.set(B.tex ? 1 : 0, B.shade);
       if (A.tex) { u.uA.value = this.load(A.tex); u.uAp.value.set(0.2, pan(A, Z[idx + 1])); if (A.tex === "a7" && idx === 0) u.uAp.value.set(this.w < this.h ? -0.62 : 0.2, this.w < this.h ? -0.4 : -1); }

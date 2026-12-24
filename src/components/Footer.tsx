@@ -1,21 +1,19 @@
-import Link from "next/link";
-import { BOARDING, BOARDING_NAME, CONTACT } from "@/lib/fleet";
-import type { Dict, Lang } from "@/lib/i18n";
-import { Logo } from "./Logo";
+import { CONTACT } from "@/lib/fleet";
+import type { Dict } from "@/lib/i18n";
+import { Tx } from "./Tx";
 
-export function Footer({ lang, d }: { lang: Lang; d: Dict }) {
+export function Footer({ d }: { d: Dict }) {
+  const tel = (n: string) => `tel:${n.replace(/ /g, "")}`;
   return (
-    <footer id="contatti" className="foot" data-zone="sea:a22:0.12">
+    <footer id="contatti" className="foot" data-zone="sea:a22:0.1">
       <div className="wrap">
-        <h2 className="rv">{d.fo_h}</h2>
-        <div className="fo-grid">
-          <div className="fo-act"><a className="bow" href={`https://wa.me/${CONTACT.wa}`} target="_blank" rel="noreferrer"><span>{d.fo_wa}</span></a><Link className="lnk" href={`/${lang}/prenota`}>{d.book}</Link></div>
-          <address>{CONTACT.addr}<br /><a href={CONTACT.maps} target="_blank" rel="noreferrer">{d.way}</a></address>
-          <p><a href={`tel:${CONTACT.phone1.replace(/ /g, "")}`}>{CONTACT.phone1}</a><br /><a href={`tel:${CONTACT.phone2.replace(/ /g, "")}`}>{CONTACT.phone2}</a><br /><a href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a></p>
-          <p>{d.fo_season}<br /><a href={CONTACT.ig} target="_blank" rel="noreferrer">Instagram</a> · <a href={CONTACT.fb} target="_blank" rel="noreferrer">Facebook</a></p>
-          <p className="fo-b">{d.mp_tab2}: {BOARDING.map((b) => BOARDING_NAME[b]).join(", ")}</p>
+        <Tx text={d.fo_h} />
+        <div className="fo-act rv"><a className="bow" href={`https://wa.me/${CONTACT.wa}`} target="_blank" rel="noreferrer"><span>{d.fo_wa}</span></a><a className="lnk" href={tel(CONTACT.phone1)}>{CONTACT.phone1}</a></div>
+        <div className="fo-end">
+          <p><a href={CONTACT.maps} target="_blank" rel="noreferrer">{CONTACT.addr}</a><br />{d.fo_season}</p>
+          <p><a href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a><br /><a href={CONTACT.ig} target="_blank" rel="noreferrer">Instagram</a> · <a href={CONTACT.fb} target="_blank" rel="noreferrer">Facebook</a></p>
+          <p>{d.demo}. {d.fo_by}.<br />Map © OpenStreetMap contributors, Terrain Tiles.</p>
         </div>
-        <div className="fo-end"><Logo className="fo-logo" /><p>{d.demo}.<br />{d.fo_by}. © OpenStreetMap contributors, Terrain Tiles.</p></div>
       </div>
     </footer>
   );
