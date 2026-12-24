@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import "../globals.css";
 import { ChatDock } from "@/components/ChatDock";
 import { Header } from "@/components/Header";
+import { QuickBar } from "@/components/QuickBar";
+import { Wave } from "@/components/Wave";
 import { LogoDefs } from "@/components/Logo";
 import { dict, isLang, LANGS } from "@/lib/i18n";
 import { store } from "@/lib/server/store";
@@ -31,7 +33,9 @@ export default async function Layout({ children, params }: P & { children: React
         {banner && <p className="banner" role="status">{banner}</p>}
         <Header lang={lang} d={d} />
         {children}
+        <QuickBar lang={lang} d={d} />
         <ChatDock lang={lang} d={d} />
+        <Wave />
       </body>
     </html>
   );

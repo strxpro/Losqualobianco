@@ -3,7 +3,6 @@
 :root { --vetro: rgb(255 255 255 / 0.84); --riga: rgb(7 27 44 / 0.11); --rosso: #b3261a; --verde: #14804a; --r: 1.6rem; }
 html:has(.adm) { background: #0d5f7a; }
 .adm { color: var(--ink); min-height: 100svh; }
-.acqua { position: fixed; inset: -4rem 0; z-index: -1; background: linear-gradient(rgb(6 52 78 / 0.42), rgb(6 52 78 / 0.3) 40%, rgb(6 52 78 / 0.5)), #0f6f8a url(/sea/acqua.webp) center/cover; }
 .adm h1 { font-size: clamp(2.5rem, 4.6vw, 3.6rem); font-stretch: 112%; letter-spacing: -0.035em; }
 .adm h1::first-letter { text-transform: uppercase; }
 .adm h1 small { display: block; font-size: 1.05rem; font-weight: 560; font-stretch: 100%; letter-spacing: 0; opacity: 0.92; margin-top: 0.35rem; }
@@ -18,10 +17,7 @@ html:has(.adm) { background: #0d5f7a; }
 .login svg { width: 6rem; color: var(--blu); }
 .login > p { background: var(--vetro); padding: 0.9rem 1.4rem; border-radius: 2rem; }
 
-/* ── vetro ── */
-.glass { background: linear-gradient(135deg, rgb(255 255 255 / 0.62), rgb(255 255 255 / 0.4) 45%, rgb(255 255 255 / 0.55)); -webkit-backdrop-filter: blur(18px) saturate(1.9) brightness(1.06); backdrop-filter: blur(18px) saturate(1.9) brightness(1.06); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.34), inset 0 1.5px 1px -0.5px rgb(255 255 255 / 0.95), inset 0 -1.5px 1px -0.5px rgb(255 255 255 / 0.5), inset 0 -0.7rem 1rem -0.7rem rgb(255 255 255 / 0.5), 0 0.8rem 2.2rem rgb(4 30 48 / 0.28); }
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .glass { background: rgb(232 243 247 / 0.96); } }
-@media (prefers-reduced-transparency: reduce) { .glass { background: #e9f2f6; -webkit-backdrop-filter: none; backdrop-filter: none; } .card { background: #fff !important; } }
+@media (prefers-reduced-transparency: reduce) { .card { background: #fff !important; } }
 
 /* ── struttura ── */
 .desk > main { padding: calc(env(safe-area-inset-top) + 1.3rem) 1rem calc(env(safe-area-inset-bottom) + 7.5rem); max-width: 68rem; margin-inline: auto; min-width: 0; }

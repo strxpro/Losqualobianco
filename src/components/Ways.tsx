@@ -1,11 +1,11 @@
 "use client";
 import Image from "next/image";
-import Link from "next/link";
 import { useState } from "react";
 import { BOATS, eur, fromPrice, TOUR_IDS } from "@/lib/fleet";
 import type { Dict, Lang } from "@/lib/i18n";
 import type { Settings } from "@/lib/types";
 import { Tx } from "./Tx";
+import { Go } from "./Wave";
 
 /** Chi guida? Tre carte in una schermata sola: ne tocchi una e si apre. Si muovono solo trasformazioni, niente salti. */
 export function Ways({ lang, d, s }: { lang: Lang; d: Dict; s: Settings }) {
@@ -23,7 +23,7 @@ export function Ways({ lang, d, s }: { lang: Lang; d: Dict; s: Settings }) {
           <article key={w.who} className="way" data-on={i === on || undefined} data-after={i > on || undefined} style={{ "--k": i } as React.CSSProperties} onMouseEnter={() => setOn(i)}>
             <Image src={`/foto/${w.img}.webp`} alt="" fill sizes="(max-width: 900px) 100vw, 60vw" style={{ objectPosition: w.pos }} />
             <button type="button" className="wy-h" aria-expanded={i === on} onClick={() => setOn(i)}><b>{w.t}</b><span>{d.from} {eur(w.from, lang)}</span></button>
-            <div className="wy-b" inert={i !== on}><p>{d.upto} {w.max} {d.people}</p><Link className="bow" href={`/${lang}/prenota?who=${w.who}`}><span>{d.cta}</span></Link></div>
+            <div className="wy-b" inert={i !== on}><p>{d.upto} {w.max} {d.people}</p><Go className="bow" href={`/${lang}/prenota?who=${w.who}`} label={w.t}><span>{d.cta}</span></Go></div>
           </article>
         ))}
       </div>

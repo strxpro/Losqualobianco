@@ -46,7 +46,7 @@ export function Shell({ intro = false, water = true, skipLabel }: { intro?: bool
     if (intro && !still && !html.classList.contains("seen")) { lenis?.stop(); if (touch) html.classList.add("lock"); }
     const jump = (e: MouseEvent) => {
       const a = (e.target as HTMLElement).closest?.("a[href*='#']") as HTMLAnchorElement | null;
-      if (!a || a.pathname !== location.pathname || !a.hash) return;
+      if (e.defaultPrevented || !a || a.pathname !== location.pathname || !a.hash) return;
       const t = document.querySelector<HTMLElement>(a.hash);
       if (!t) return;
       e.preventDefault();
@@ -73,7 +73,7 @@ export function Shell({ intro = false, water = true, skipLabel }: { intro?: bool
       // niente lavoro inutile: fermo dietro la mappa, a un terzo dei fotogrammi sulla carta
       const m = mapEl?.getBoundingClientRect(), covered = m && m.top <= 0 && m.bottom >= innerHeight;
       tick = (tick + 1) % 3;
-      if (sea && !document.hidden && !covered && (!sea.calm || moved || tick === 0)) sea.frame(ms / 1000, Math.max(0, s), Math.max(0, (p - 0.72) / 0.28), still);
+      if (sea && !document.hidden && !covered && !html.classList.contains("menu") && !html.classList.contains("wave") && (!sea.calm || moved || tick === 0)) sea.frame(ms / 1000, Math.max(0, s), Math.max(0, (p - 0.72) / 0.28), still);
       dirty = false;
     };
     const onMove = (e: PointerEvent) => { if (sea && e.pointerType !== "touch") sea.pointer(e.clientX, e.clientY, performance.now() / 1000); };

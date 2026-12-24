@@ -16,7 +16,7 @@ export function MapSection({ lang, d }: { lang: Lang; d: Dict }) {
   useEffect(() => {
     let raf = 0, dead = false, vis = false, last = 0;
     const el = box.current!, still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const size = () => { const m = map.current; if (!m) return; const b = cv.current!.getBoundingClientRect(); m.resize(b.width, b.height, b.width > 1000 ? b.width * 0.3 : 0); };
+    const size = () => { const m = map.current; if (!m || !cv.current) return; const b = cv.current.getBoundingClientRect(); m.resize(b.width, b.height, b.width > 1000 ? b.width * 0.3 : 0); };
     const loop = (ms: number) => {
       raf = 0;
       if (dead || !vis || !map.current) return;

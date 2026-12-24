@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { eur } from "@/lib/fleet";
 import type { Dict, Lang } from "@/lib/i18n";
 import { split, Tx } from "./Tx";
+import { Go } from "./Wave";
 
 /** Una frase, un bottone. */
 export function Hero({ lang, d, from, custom }: { lang: Lang; d: Dict; from: number; custom?: string }) {
@@ -11,7 +11,7 @@ export function Hero({ lang, d, from, custom }: { lang: Lang; d: Dict; from: num
       <div className="hero-in" style={{ "--len": len } as React.CSSProperties}>
         <Tx as="h1" text={h} lines={lines} />
         <p className="lead">{d.hero_p}</p>
-        <p className="hero-go"><Link className="bow" href={`/${lang}/prenota`}><span>{d.cta}</span></Link><span>{d.from} <b>{eur(from, lang)}</b> {d.aday}</span></p>
+        <p className="hero-go"><Go className="bow" href={`/${lang}/prenota`} label={d.book}><span>{d.cta}</span></Go><span>{d.from} <b>{eur(from, lang)}</b> {d.aday}</span></p>
       </div>
     </section>
   );

@@ -1,10 +1,11 @@
 import gsap from "gsap";
-import { LOGO_ARC, LOGO_H, LOGO_SHARK, LOGO_TEXT, LOGO_W } from "@/lib/logo";
-import { BODY, parse, trace, type Sub } from "./vector";
+import { LOGO_ARC, LOGO_H, LOGO_TEXT, LOGO_W } from "@/lib/logo";
+import { bend, createShark, W as P } from "./squalo";
+import { parse, trace, type Sub } from "./vector";
 
 /**
- * Preloader: lo squalo del logo (proprio quel tracciato, piegato lungo una circonferenza) fa un giro,
- * la sua scia diventa l'arco del logo, lui si ferma al suo posto e arrivano le lettere.
+ * Preloader: lo squalo del logo nuota in cerchio con la testa dritta davanti a sé; la sua scia diventa l'arco del logo.
+ * Quando arriva al suo posto gira la testa verso chi guarda, e in quel momento è il marchio. Poi arrivano le lettere.
  * Poi il cerchio si apre sul mare e il logo vola nella testata.
  * Tutto vettoriale su canvas 2D: parte subito, è nitido ovunque e non dipende da WebGL.
  */
@@ -21,10 +22,9 @@ export function createIntro(canvas: HTMLCanvasElement, opts?: { manual?: boolean
   canvas.width = Math.round(W * dpr);
   canvas.height = Math.round(H * dpr);
 
-  const shark = parse(LOGO_SHARK), arc = parse(LOGO_ARC), warped = shark.map((s) => new Float32Array(s.p.length));
+  const shark = createShark(), arc = parse(LOGO_ARC);
   // lettere: i buchi (O, A, R…) viaggiano con la loro lettera
   const subs = parse(LOGO_TEXT), inside = (a: Sub, b: Sub) => a !== b && a.x0 >= b.x0 && a.x1 <= b.x1 && a.y0 >= b.y0 && a.y1 <= b.y1;
-  const big = shark.reduce((m, s, i) => (s.p.length > shark[m].p.length ? i : m), 0);
   const letters = subs.filter((s) => !subs.some((o) => inside(s, o))).map((s) => ({ s, parts: [s, ...subs.filter((o) => inside(o, s))], row: s.y0 < 1050 ? 0 : s.y0 < 1450 ? 1 : 2, k: 0 }));
   letters.sort((a, b) => a.row - b.row || a.s.x0 - b.s.x0);
   const ROW = [[805, 1020], [1085, 1425], [1495, 1765]];
@@ -33,8 +33,9 @@ export function createIntro(canvas: HTMLCanvasElement, opts?: { manual?: boolean
   const S = {
     arc: 0,           // giri percorsi dal centro dello squalo (0 = lato sinistro del cerchio)
     t: 0,             // tempo della nuotata, 0…1
-    k: 0.5,           // scala dello squalo in viaggio
+    k: 0.45,          // scala dello squalo in viaggio
     land: 0,          // 0 in viaggio, 1 al suo posto nel logo
+    turn: 0,          // 0 testa in linea col corpo, 1 testa girata come nel logo
     wave: 1,          // quanto si muove il corpo
     trail: 1,         // opacità della scia
     cut: 0,           // la parte bassa del cerchio si ritira e resta l'arco
@@ -53,20 +54,20 @@ export function createIntro(canvas: HTMLCanvasElement, opts?: { manual?: boolean
   for (let i = 1; i <= N; i++) sum[i] = sum[i - 1] + (speedAt((i - 1) / N) + speedAt(i / N)) / 2;
   const A0 = S.arc, A1 = 1.27, arcAt = (t: number) => { const x = Math.min(1, Math.max(0, t)) * N, i = Math.min(N - 1, Math.floor(x)); return A0 + ((A1 - A0) * (sum[i] + (sum[i + 1] - sum[i]) * (x - i))) / sum[N]; };
   let vel = 0;
-  const body = new Float32Array(BODY.length);
   let ph = 0, time = 0, raf = 0, dead = false, home: DOMRect | null = null;
 
   /** Porta un punto del logo sullo squalo in movimento. */
   const warp = (x: number, y: number, o: Float32Array, i: number, a0: number) => {
-    const tail = Math.min(1, Math.max(0, (1250 - x) / 1250)), t = tail * tail;
-    const wv = (Math.sin(ph - tail * 2.5) * 150 * t + Math.sin(ph + 0.6) * 12 * (1 - tail)) * S.wave;
-    const s = (x - HX) * S.k, n = (y - HY + wv) * S.k, q = a0 * R + s;
+    bend(x, y, ph, S.wave);
+    // in curva la testa entra per prima: il muso stringe un po' più del corpo
+    const h = Math.max(0, (x - 1300) / 800), bx = P[0], by = P[1], s = (bx - HX) * S.k, q = a0 * R + s, n = (by - HY + h * h * 46 * Math.min(1, Math.max(0, q / 500)) * (1 - S.land)) * S.k;
     let px: number, py: number;
     if (q < 0) { px = CX - R + n; py = CY - q; }               // arriva dal basso, in verticale
     else { const a = Math.PI + q / R, r = R - n; px = CX + Math.cos(a) * r; py = CY + Math.sin(a) * r; }
     const m = S.land;
-    o[i] = px + (x - px) * m;
-    o[i + 1] = py + (y + wv - py) * m;
+    // finché guarda avanti il muso è lungo: sta un po' indietro, e gira la testa mentre prende il suo posto
+    o[i] = px + (bx - 215 * (1 - S.turn) - px) * m;
+    o[i + 1] = py + (by - py) * m;
   };
   const blob = (cx: number, cy: number, r: number, wob: number) => {
     g.beginPath();
@@ -95,7 +96,7 @@ export function createIntro(canvas: HTMLCanvasElement, opts?: { manual?: boolean
         for (let i = 0; i < N; i++) {
           const a = lo + ((hi - lo) * i) / N, b = lo + ((hi - lo) * (i + 1)) / N;
           if (b <= a) break;
-          g.globalAlpha = 0.2 * S.trail * Math.min(1, (i + 1) / 10) * Math.min(1, (N - i) / 4 + 0.2);
+          g.globalAlpha = 0.2 * S.trail * Math.min(1, (hi - lo) / 0.3) * Math.min(1, (i + 1) / 10) * Math.min(1, (N - i) / 4 + 0.2);
           g.lineWidth = 16 * (1 + Math.min(1.8, vel * 0.32));
           g.lineCap = "butt";
           g.beginPath(); g.arc(CX, CY, R, a, b + 0.0015); g.stroke();
@@ -110,21 +111,14 @@ export function createIntro(canvas: HTMLCanvasElement, opts?: { manual?: boolean
     // echi: quando va forte si lascia dietro la propria sagoma
     if (vel > 1.5 && S.land < 0.5) for (let e = 3; e >= 1; e--) {
       g.globalAlpha = Math.min(1, (vel - 1.5) / 1.5) * (0.2 - e * 0.045);
-      const a0 = (S.arc - e * vel * 0.0085) * TAU, s = shark[big], o = warped[big];
-      for (let i = 0; i < s.p.length; i += 2) warp(s.p[i], s.p[i + 1], o, i, a0);
-      g.beginPath(); trace(g, o); g.fill("evenodd");
+      const a0 = (S.arc - e * vel * 0.0085) * TAU;
+      shark.ghost(g, S.turn, (x, y, o, i) => warp(x, y, o, i, a0));
       g.globalAlpha = 1;
     }
-    if (S.fly < 0.001 || S.land < 1) { const a0 = S.arc * TAU; shark.forEach((s, j) => { const o = warped[j]; for (let i = 0; i < s.p.length; i += 2) warp(s.p[i], s.p[i + 1], o, i, a0); }); }
-    if (col === BLU && S.land < 1) {
-      for (let i = 0; i < BODY.length; i += 2) warp(BODY[i], BODY[i + 1], body, i, S.arc * TAU);
-      g.fillStyle = PAPER;
-      g.beginPath(); for (let i = 0; i < body.length; i += 2) g.lineTo(body[i], body[i + 1]); g.closePath(); g.fill();
-      g.fillStyle = col;
-    }
-    g.beginPath();
-    for (const p of warped) trace(g, p);
-    g.fill("evenodd");
+    const a0 = S.arc * TAU, at = (x: number, y: number, o: Float32Array, i: number) => warp(x, y, o, i, a0);
+    if (S.fly < 0.001 || S.land < 1) shark.pose(S.turn, at);
+    if (col === BLU && S.turn < 1) { g.fillStyle = PAPER; shark.cover(g, S.turn, at); g.fillStyle = col; }
+    shark.fill(g, S.turn);
     for (const l of letters) {
       if (l.k <= 0) continue;
       const [a, b] = ROW[l.row];
@@ -171,16 +165,18 @@ export function createIntro(canvas: HTMLCanvasElement, opts?: { manual?: boolean
       gsap.timeline({ onComplete: done })
         .to(S, { t: 1, duration: 3, ease: "none" }, 0)
         // la camera: addosso durante il rallentatore, via di colpo quando riparte
-        .to(S, { z: z1 * 2.7, cx: 600, cy: 300, duration: 0.95, ease: "power2.inOut" }, 0.32)
-        .to(S, { k: 0.6, duration: 0.95, ease: "power2.inOut" }, 0.32)
-        .to(S, { z: z1 * 1.12, cx: CX, cy: CY, k: 0.5, duration: 0.62, ease: "power3.inOut" }, 1.36)
+        .to(S, { z: z1 * 3.05, cx: 620, cy: 330, duration: 0.95, ease: "power2.inOut" }, 0.32)
+        .to(S, { k: 0.5, duration: 0.95, ease: "power2.inOut" }, 0.32)
+        .to(S, { z: z1 * 1.12, cx: CX, cy: CY, k: 0.46, duration: 0.62, ease: "power3.inOut" }, 1.28)
         .to(S, { land: 1, k: 1, duration: 0.8, ease: "power2.inOut" }, 2.24)
         .to(S, { cut: 1, duration: 0.7, ease: "power2.inOut" }, 2.3)
         .to(S, { trail: 0, duration: 0.45, ease: "power1.in" }, 2.6)
         .to(S, { z: z1, cx: 1000, cy: 875, duration: 0.9, ease: "power3.inOut" }, 2.24)
+        // è arrivato: solo adesso gira la testa verso di te, e diventa il logo
+        .to(S, { turn: 1, duration: 0.72, ease: "power2.inOut" }, 2.72)
         .to(S, { wave: 0, duration: 0.7, ease: "power2.out" }, 2.72)
-        .to(S, { rip: 1, duration: 1.1, ease: "power2.out" }, 2.86)
-        .to(letters, { k: 1, duration: 0.6, stagger: 0.03, ease: "power4.out" }, 2.84);
+        .to(S, { rip: 1, duration: 1.1, ease: "power2.out" }, 3.0)
+        .to(letters, { k: 1, duration: 0.6, stagger: 0.03, ease: "power4.out" }, 3.08);
     }),
     open: (to, onReveal) => new Promise((done) => {
       home = to;

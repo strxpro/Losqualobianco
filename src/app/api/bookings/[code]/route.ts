@@ -1,4 +1,4 @@
-import { answerWeather, crewOf, guest, guestCancel, guestDays, guestMove, invite, payDeposit, rsvp, uninvite } from "@/lib/server/service";
+import { answerWeather, crewOf, expired, guest, guestCancel, guestDays, guestMove, invite, payDeposit, rsvp, uninvite } from "@/lib/server/service";
 import { guard, json, origin, sameSite } from "@/lib/server/http";
 import { guestEmail } from "@/lib/server/session";
 import { store } from "@/lib/server/store";
@@ -9,6 +9,7 @@ export const POST = (req: Request, ctx: { params: Promise<{ code: string }> }) =
   const { code } = await ctx.params, x = (await req.json().catch(() => ({}))) as { t?: string; g?: string; do?: string; day?: string | null; name?: string; id?: string; yes?: boolean };
   if (x.g) {
     const c = await crewOf(code, String(x.g));
+    if (c && x.do === "peek") return json({ status: c.b.status === "hold" ? "confirmed" : c.b.status, day: c.b.day, start: c.b.start });
     if (!c || x.do !== "rsvp") return json({ error: "notfound" }, 404);
     await rsvp(c.b, c.me, x.yes === true);
     return json({ ok: true });
@@ -17,6 +18,7 @@ export const POST = (req: Request, ctx: { params: Promise<{ code: string }> }) =
   if (!b) { const e = await guestEmail(), k = e ? await store().booking(code.toUpperCase()) : null; if (k && k.status !== "block" && k.email === e) b = k; }
   if (!b) return json({ error: "notfound" }, 404);
   switch (x.do) {
+    case "peek": return json({ status: expired(b) ? "cancelled" : b.status, day: b.day, start: b.start, holdUntil: b.holdUntil });
     case "pay": return json({ status: (await payDeposit(b, origin(req))).status });
     case "weather": return json({ status: (await answerWeather(b, x.day ?? null, origin(req))).status });
     case "cancel": return json({ status: (await guestCancel(b, origin(req))).status });

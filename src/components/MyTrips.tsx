@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { BOARDING_NAME, BOATS, todayRome } from "@/lib/fleet";
 import { fill, fmtDay, ppl, type Dict, type Key, type Lang } from "@/lib/i18n";
+import { forget, keepTrip } from "@/lib/memoria";
 import type { Booking } from "@/lib/types";
 import { BoatTop } from "./BoatTop";
 import { Login, ping, post } from "./Login";
@@ -13,7 +14,7 @@ export const inDays = (day: string, d: Dict) => { const n = Math.round((Date.par
 /** Le prenotazioni del cliente: nella pagina dedicata e dentro la chat. */
 export function MyTrips({ lang, d, open }: { lang: Lang; d: Dict; open?: () => void }) {
   const [me, setMe] = useState<{ email: string | null; bookings: MyBooking[] } | null>(null);
-  const load = useCallback(async () => { try { setMe(await (await fetch("/api/me")).json()); } catch { setMe({ email: null, bookings: [] }); } }, []);
+  const load = useCallback(async () => { try { const j = await (await fetch("/api/me")).json(); setMe(j); for (const b of (j.bookings ?? []) as MyBooking[]) if (b.day >= todayRome() && b.status !== "cancelled" && !b.expired) keepTrip({ code: b.code, q: `t=${b.token}`, day: b.day, start: b.start, boat: b.boat, tour: b.tour, pax: b.pax, status: b.status, holdUntil: b.holdUntil }); } catch { setMe({ email: null, bookings: [] }); } }, []);
   useEffect(() => { void load(); const f = () => void load(); addEventListener("squalo:me", f); return () => removeEventListener("squalo:me", f); }, [load]);
   if (!me) return <div className="mine" aria-busy="true"><span className="ghost" /></div>;
   if (!me.email) return <div className="mine"><Login lang={lang} d={d} done={(r) => setMe(r)} /></div>;
@@ -30,7 +31,7 @@ export function MyTrips({ lang, d, open }: { lang: Lang; d: Dict; open?: () => v
       ))}
       {!live.length && <div className="none"><p>{d.gu_empty}</p><Link className="bow" href={`/${lang}/prenota`} onClick={open}><span>{d.book}</span></Link></div>}
       {old.length > 0 && <details><summary>{d.gu_past} ({old.length})</summary><ul>{old.map((b) => <li key={b.code}><Link href={`/${lang}/viaggio/${b.code}?t=${b.token}`} onClick={open}>{fmtDay(b.day, lang, { day: "numeric", month: "short", year: "numeric" })}, {b.tour ? d[`t_${b.tour}` as Key] : BOATS[b.boat].name}{dead(b) ? ` (${d.tr_cancel.toLowerCase()})` : ""}</Link></li>)}</ul></details>}
-      <p className="who">{me.email} <button type="button" className="lnk" onClick={async () => { await post("/api/me", { do: "out" }); setMe({ email: null, bookings: [] }); ping(); }}>{d.gu_out}</button></p>
+      <p className="who">{me.email} <button type="button" className="lnk" onClick={async () => { await post("/api/me", { do: "out" }); forget(); setMe({ email: null, bookings: [] }); ping(); }}>{d.gu_out}</button></p>
     </div>
   );
 }

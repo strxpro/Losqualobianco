@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { BOARDING_NAME, BOATS, CONTACT, eur } from "@/lib/fleet";
 import { fill, fmtDay, ppl, type Dict, type Key, type Lang } from "@/lib/i18n";
 import { PH } from "@/lib/photos";
+import { dropTrip, keepTrip } from "@/lib/memoria";
 import type { Booking } from "@/lib/types";
 import { BoatTop } from "./BoatTop";
 import { askDock } from "./ChatDock";
@@ -45,7 +46,7 @@ function Pass({ b, d, lang, money, dead }: { b: Omit<TripB, "email" | "phone">; 
   );
 }
 const Frame = ({ shot, h, sub, children }: { shot: (typeof PH)[keyof typeof PH]; h: string; sub?: string; children: React.ReactNode }) => (
-  <div className="bk pg"><div className="bk-ph"><LivePhoto shot={shot} /><div className="bk-q" style={{ "--n": Math.max(...h.split(/\s+/).map((w) => w.length)) } as React.CSSProperties}>{sub && <p className="pg-s">{sub}</p>}<Tx key={h} as="h1" text={h} now /></div></div><div className="bk-sheet">{children}</div></div>
+  <div className="bk pg"><div className="acqua" aria-hidden="true" /><div className="bk-ph"><LivePhoto shot={shot} /><div className="bk-q" style={{ "--n": Math.max(...h.split(/\s+/).map((w) => w.length)) } as React.CSSProperties}>{sub && <p className="pg-s">{sub}</p>}<Tx key={h} as="h1" text={h} now /></div></div><div className="bk-sheet">{children}</div></div>
 );
 const photoOf = (b: Pick<TripB, "boat" | "tour">) => (b.tour ? PH.cala : { lomac: PH.baia, c735: PH.navigazione, c960: PH.navigazione, jet: PH.scia }[b.boat]);
 
@@ -60,6 +61,8 @@ export function Trip({ lang, d, b, token, expired, can, logged }: { lang: Lang; 
     const t = () => { const s = Math.max(0, Math.floor((Date.parse(b.holdUntil!) - Date.now()) / 1000)); setLeft(s); if (!s) r.refresh(); };
     t(); const i = setInterval(t, 1000); return () => clearInterval(i);
   }, [hold, b.holdUntil, r]);
+  // questo telefono si ricorda dell'uscita, così il sito la ripropone fino al giorno della partenza
+  useEffect(() => { if (dead) dropTrip(b.code); else keepTrip({ code: b.code, q: `t=${token}`, day: b.day, start: b.start, boat: b.boat, tour: b.tour, pax: b.pax, status: b.status, holdUntil: b.holdUntil }); }, [dead, token, b.code, b.day, b.start, b.boat, b.tour, b.pax, b.status, b.holdUntil]);
   const act = async (body: object) => {
     setBusy(true); setMsg("");
     try { const q = await post(`/api/bookings/${b.code}`, { t: token, ...body }); setBusy(false); if (q.ok) return q.j as Record<string, unknown>; setMsg(q.j.error === "expired" ? d.tr_expired : q.j.error === "taken" ? d.bk_taken : d.bk_net); } catch { setMsg(d.bk_net); }
@@ -112,12 +115,13 @@ export function Trip({ lang, d, b, token, expired, can, logged }: { lang: Lang; 
 /** Quello che vede un amico invitato: giorno, ora, posto. Nessun prezzo, nessun contatto. */
 export function CrewTrip({ lang, d, b, me, g }: { lang: Lang; d: Dict; b: Omit<TripB, "email" | "phone">; me: { name: string; state: "invited" | "in" | "out" }; g: string }) {
   const r = useRouter(), [busy, setBusy] = useState(false), off = b.status === "cancelled";
+  useEffect(() => { if (off || me.state === "out") dropTrip(b.code); else if (me.state === "in") keepTrip({ code: b.code, q: `g=${g}`, day: b.day, start: b.start, boat: b.boat, tour: b.tour, pax: b.pax, status: b.status === "hold" ? "confirmed" : b.status }); }, [off, me.state, g, b.code, b.day, b.start, b.boat, b.tour, b.pax, b.status]);
   const answer = async (yes: boolean) => { setBusy(true); try { await post(`/api/bookings/${b.code}`, { g, do: "rsvp", yes }); r.refresh(); } catch { /* resta com'è */ } setBusy(false); };
   return (
     <Frame shot={photoOf(b)} h={off ? d.tr_cancel : me.state === "in" ? d.gu_great : fill(d.gu_forone, { name: me.name })} sub={off ? undefined : me.state === "in" ? inDays(b.day, d) : fill(d.gu_by, { name: b.name.split(" ")[0] })}>
       <div className="trip">
-        <Pass b={b} d={d} lang={lang} dead={off} />
         {!off && me.state !== "in" && <><div className="acts"><button type="button" className="bow" disabled={busy} onClick={() => answer(true)}><span>{d.gu_imin}</span></button>{me.state !== "out" && <button type="button" className="lnk" disabled={busy} onClick={() => answer(false)}>{d.gu_imout}</button>}</div>{me.state === "out" && <p>{d.gu_sorry}</p>}</>}
+        <Pass b={b} d={d} lang={lang} dead={off} />
         {!off && me.state === "in" && <><div className="tiles"><button type="button" onClick={() => calendar(b)}><Ico p={I.cal} />{d.tr_cal}</button><a href={CONTACT.maps} target="_blank" rel="noreferrer"><Ico p={I.pin} />{d.way}</a></div><p>{d.ch_bring}</p><p><button type="button" className="lnk" disabled={busy} onClick={() => answer(false)}>{d.gu_imout}</button></p></>}
       </div>
     </Frame>

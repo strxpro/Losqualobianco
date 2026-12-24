@@ -5,6 +5,7 @@ import { addDays, BOARDING, BOARDING_NAME, BOAT_IDS, BOATS, CONTACT, eur, isDay,
 import { STOPS } from "@/lib/geo";
 import { fmtDay, ppl, type Dict, type Key, type Lang } from "@/lib/i18n";
 import type { BoatId, DayAvail, Settings, TourId } from "@/lib/types";
+import { keepDraft } from "@/lib/memoria";
 import { PH } from "@/lib/photos";
 import { BoatTop } from "./BoatTop";
 import { LivePhoto } from "./LivePhoto";
@@ -13,7 +14,7 @@ import { Tx } from "./Tx";
 type Who = "no" | "yes" | "sk";
 type Step = "who" | "pax" | "day" | "what" | "data";
 const STEPS: Step[] = ["who", "pax", "day", "what", "data"];
-type Init = { who?: string; pax?: string; day?: string; boat?: string; tour?: string; route?: string };
+type Init = { step?: string; who?: string; pax?: string; day?: string; boat?: string; tour?: string; route?: string };
 const monthOf = (d: string) => d.slice(0, 7);
 const shift = (m: string, n: number) => { const [y, k] = m.split("-").map(Number); return new Date(Date.UTC(y, k - 1 + n, 15)).toISOString().slice(0, 7); };
 
@@ -30,7 +31,7 @@ export function Booking({ lang, d, first, today, settings, init }: { lang: Lang;
   const [boarding, setBoarding] = useState("concaverde");
   const [f, setF] = useState({ name: "", email: "", phone: "", note: "" }), [ok, setOk] = useState(false), [okL, setOkL] = useState(false);
   const [av, setAv] = useState<Record<string, DayAvail>>({}), [bad, setBad] = useState<string[]>([]), [msg, setMsg] = useState(""), [busy, setBusy] = useState(false);
-  const [step, setStep] = useState<Step>(init.who || it ? "pax" : "who"), [dir, setDir] = useState(1);
+  const [step, setStep] = useState<Step>(() => { const s = STEPS.indexOf(init.step as Step); return s > 0 && (init.who || it) && (s < 3 || day) ? STEPS[s] : init.who || it ? "pax" : "who"; }), [dir, setDir] = useState(1);
   const [chose, setChose] = useState(Boolean(init.who || it)), form = useRef<HTMLFormElement>(null), first0 = useRef(true);
 
   const load = useCallback(async (m: string) => {
@@ -46,6 +47,9 @@ export function Booking({ lang, d, first, today, settings, init }: { lang: Lang;
   const dep = total ? Math.max(1, Math.round((total * settings.depositPct) / 100)) : 0;
   const lic = pick ? BOATS[pick].licence && !sk : false;
   const freeOn = (x: string) => { const a = av[x]; if (!a) return null; if (sk) return tourSeason(x) ? a.c960 : 0; return season(x) ? fit.reduce((s, b) => s + a[b], 0) : 0; };
+
+  // si interrompe? Il telefono se lo ricorda (scelte, non dati personali) e lo ripropone alla prossima visita
+  useEffect(() => { if (chose && (step !== "pax" || day)) keepDraft({ who, pax, day, boat: sk ? null : pick, tour: sk ? tour : null, step, price: total }); }, [chose, who, pax, day, pick, sk, tour, step, total]);
 
   /** Una domanda per volta; se la risposta è una sola, la domanda si salta. */
   const go = (to: Step) => { setDir(STEPS.indexOf(to) >= STEPS.indexOf(step) ? 1 : -1); setMsg(""); setStep(to); };
@@ -83,7 +87,7 @@ export function Booking({ lang, d, first, today, settings, init }: { lang: Lang;
     try {
       const res = await fetch("/api/bookings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...f, day, pax, boat: pick, tour: sk ? tour : undefined, boarding, route, ok, okLicence: okL, lang }) });
       const j = await res.json();
-      if (res.ok) return r.push(`/${lang}/viaggio/${j.code}?t=${j.token}`);
+      if (res.ok) { keepDraft(null); return r.push(`/${lang}/viaggio/${j.code}?t=${j.token}`); }
       if (j.error === "taken") { void load(month); fail(["boat"], d.bk_taken); } else if (j.error === "closed") setMsg(d.bk_closed); else fail(j.fields ?? [], d.bk_err);
     } catch { setMsg(d.bk_net); }
     setBusy(false);
