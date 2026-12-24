@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import Lenis from "lenis";
 import { createIntro, type Intro } from "@/gl/intro";
-import type { Sea, Zone } from "@/gl/sea";
+import type { Mood, Sea, Zone } from "@/gl/sea";
 import { hit } from "@/lib/hit";
 
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -28,7 +28,8 @@ export function Shell({ intro = false, water = true, skipLabel }: { intro?: bool
       });
       tones = zones.map((z) => ({ top: z.top, dark: z.tex !== null || z.el.hasAttribute("data-dark") }));
       docH = Math.max(1, document.documentElement.scrollHeight - innerHeight);
-      if (sea) { sea.zones = zones; sea.resize(); }
+      // due sezioni di carta di fila sono una sola carta: altrimenti, se la seconda è più bassa dello schermo, il mare dopo di lei compare di colpo
+      if (sea) { sea.zones = zones.filter((z, i) => i === 0 || z.tex !== null || zones[i - 1].tex !== null); sea.resize(); }
       dirty = true;
     };
     const ro = new ResizeObserver(() => measure());
@@ -79,6 +80,9 @@ export function Shell({ intro = false, water = true, skipLabel }: { intro?: bool
       dirty = false;
     };
     const onMove = (e: PointerEvent) => { if (sea && e.pointerType !== "touch") sea.pointer(e.clientX, e.clientY, performance.now() / 1000); };
+    let mood: Mood | null = null;
+    const onMood = (e: Event) => { mood = (e as CustomEvent<Mood | null>).detail; if (sea) sea.want = mood ?? { ...sea.want, swell: 0, grey: 0, night: 0 }; };
+    addEventListener("squalo:mare", onMood);
     const onDown = (e: PointerEvent) => sea?.ripple(e.clientX, e.clientY, 1);
     addEventListener("pointermove", onMove, { passive: true });
     addEventListener("pointerdown", onDown, { passive: true });
@@ -104,6 +108,7 @@ export function Shell({ intro = false, water = true, skipLabel }: { intro?: bool
         const { Sea: S } = await mod;
         if (dead) return;
         sea = new S(seaRef.current!);
+        if (mood) sea.want = mood;
         measure();
         const first = zones.find((z) => z.top + z.el.offsetHeight > scrollY)?.tex;
         if (first) await sea.ready(first);
@@ -139,6 +144,7 @@ export function Shell({ intro = false, water = true, skipLabel }: { intro?: bool
       ro.disconnect(); io.disconnect(); near.disconnect(); lenis?.destroy(); ani?.dispose();
       document.removeEventListener("click", jump);
       removeEventListener("pointermove", onMove);
+      removeEventListener("squalo:mare", onMood);
       removeEventListener("pointerdown", onDown);
       sea?.dispose();
       html.classList.remove("gl", "lock");

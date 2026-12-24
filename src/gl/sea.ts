@@ -8,11 +8,13 @@ import { loadShark, sharkMaterial } from "./shark";
  *  – fra carta e mare il confine è una battigia animata (schiuma, sabbia bagnata)
  *  – fra due foto il passaggio è un morph liquido guidato dallo scroll
  */
+export type Mood = { swell: number; grey: number; night: number; dir: number };
+export const CALM: Mood = { swell: 0, grey: 0, night: 0, dir: 0 };
 export type Zone = { top: number; tex: string | null; shade: number };
 
 const FRAG = /* glsl */ `
 precision highp float;
-uniform vec2 uRes; uniform float uT,uPx,uEdge,uMorph,uScroll,uDay,uSharkOn,uIn;
+uniform vec2 uRes; uniform float uT,uPx,uEdge,uMorph,uScroll,uDay,uSharkOn,uIn; uniform vec3 uMood; uniform vec2 uFlow,uWind;
 uniform sampler2D uA,uB,uG,uS; uniform vec2 uAp,uBp; uniform vec2 uZA,uZB; uniform vec4 uRip[6];
 ${NOISE}
 vec2 cover(vec2 f,vec2 pan,float ta){ vec2 r=uRes; float sa=r.x/r.y; vec2 s=sa>ta?vec2(1.,ta/sa):vec2(sa/ta,1.); s*=.93; vec2 u=(f/r-.5)*s; vec2 lim=(1.-s)*.5; return .5+u+clamp(pan,-1.,1.)*lim; }
@@ -20,12 +22,18 @@ vec3 water(sampler2D t,vec2 f,vec2 pan,float ta,float shade,vec2 extra){
   vec2 p=f/(uPx*420.);
   vec2 d=vec2(no(p*2.1+vec2(uT*.11,uT*.05)),no(p*2.3-vec2(uT*.07,uT*.09)+7.))-.5;
   vec2 e=vec2(no(p*8.+uT*.32),no(p*8.4-uT*.28+3.))-.5;
-  vec2 q=d*.010+e*.0032+extra; float sp=0.;
+  float sw=uMood.x;
+  vec2 q=d*(.010+.010*sw)+e*(.0032+.0050*sw)+extra; float sp=0.;
+  // vento: creste che corrono nella direzione vera, più alte quanto più è alta l'onda prevista
+  float cr=0.; if(sw>.01){ vec2 z=f/uPx; float al=dot(z,uWind), ac=dot(z,vec2(-uWind.y,uWind.x)); float w1=no(vec2(ac*.011,al*.006)+uFlow.x*.05)*7., w2=no(vec2(ac*.026+4.,al*.013)-uFlow.x*.08)*6.; float a1=al*.058-uFlow.x*1.7+w1, a2=al*.125-uFlow.x*2.5+w2; cr=(1.-abs(sin(a1)))*(.45+.55*no(z*.02+3.))*1.15+(1.-abs(sin(a2)))*.45-.62; q+=uWind*cr*.0075*sw; }
   for(int i=0;i<6;i++){ vec4 r=uRip[i]; if(r.w<=0.) continue; vec2 v=(f-r.xy)/uRes.y; float l=length(v),x=l-r.z*.26; float w=sin(x*92.)*exp(-abs(x)*26.)*exp(-r.z*1.5)*r.w; q+=normalize(v+1e-5)*w*.010; sp+=max(w,0.); }
   vec3 c=texture2D(t,cover(f,pan,ta)+q).rgb;
   float a=no(p*3.4+vec2(uT*.20,-uT*.13)+d*2.), b=no(p*5.1-vec2(uT*.16,uT*.10)-d*2.); float k=pow(1.-abs(a+b-1.),10.);
   float wet=smoothstep(.02,.22,c.b-c.r);
-  c+=vec3(.55,.92,.95)*k*.16*wet*(1.-shade); c+=vec3(.8,1.,1.)*sp*.20*wet;
+  c+=vec3(.55,.92,.95)*k*.16*wet*(1.-shade)*(1.-uMood.y*.7);
+  if(sw>.01){ c*=1.+cr*.26*min(sw,1.2); c+=vec3(.42,.62,.66)*pow(max(cr+.12,0.),3.)*.55*min(sw,1.2); float bro=no(p*19.+uWind*uFlow.x*.3)*.6+no(p*44.-uFlow.x*.2)*.4; float cap=smoothstep(.34,.62,cr+(no(p*4.2+uWind*uFlow.x*.16)-.5)*.75)*smoothstep(.62,1.15,sw); c=mix(c,vec3(.94,.975,.99),cap*smoothstep(.36,.62,bro)*.85); }
+  if(uMood.y>.01){ float l=dot(c,vec3(.25,.6,.15)); c=mix(c,vec3(l)*vec3(.70,.90,1.02),uMood.y*.62)*(1.-uMood.y*.24); }
+  if(uMood.z>.01) c=mix(c,c*vec3(.20,.33,.52)+vec3(.0,.012,.035),uMood.z); c+=vec3(.8,1.,1.)*sp*.20*wet;
   if(uSharkOn>.001){ vec2 su=f/uRes+q*2.4; float s=0.; for(int i=0;i<5;i++){ vec2 o=vec2(mod(float(i),3.)-1.,float(i)*.5-1.)*.0035; s+=texture2D(uS,su+o).r; } s/=5.; c=mix(c,vec3(.004,.05,.085),s*.70*uSharkOn*wet); }
   c=mix(c,vec3(.012,.050,.088),shade);
   return c;
@@ -80,6 +88,8 @@ export class Sea {
   private w = 1;
   private h = 1;
   zones: Zone[] = [];
+  /** Com'è il mare da mostrare: onda (0–1,5), grigio, notte e direzione verso cui soffia il vento (radianti, 0 = destra). */
+  want: Mood = CALM;
   small: boolean;
   shark = false;
   calm = false;   // solo carta a schermo
@@ -97,7 +107,7 @@ export class Sea {
       fragmentShader: FRAG,
       uniforms: {
         uRes: { value: new THREE.Vector2() }, uT: { value: 0 }, uPx: { value: 1 }, uEdge: { value: 1e5 }, uMorph: { value: 0 }, uScroll: { value: 0 }, uDay: { value: 0 },
-        uSharkOn: { value: 0 }, uIn: { value: 1 }, uA: { value: this.blank }, uB: { value: this.blank }, uG: { value: g }, uS: { value: this.blank },
+        uSharkOn: { value: 0 }, uIn: { value: 1 }, uMood: { value: new THREE.Vector3() }, uFlow: { value: new THREE.Vector2() }, uWind: { value: new THREE.Vector2(1, 0) }, uA: { value: this.blank }, uB: { value: this.blank }, uG: { value: g }, uS: { value: this.blank },
         uAp: { value: new THREE.Vector2() }, uBp: { value: new THREE.Vector2() }, uZA: { value: new THREE.Vector2(1, 0) }, uZB: { value: new THREE.Vector2(1, 0) }, uRip: { value: this.rips },
       },
     });
@@ -172,6 +182,10 @@ export class Sea {
     u.uT.value = still ? 12 : t;
     u.uScroll.value = scroll;
     u.uDay.value = day;
+    const M = u.uMood.value as THREE.Vector3, W = u.uWind.value as THREE.Vector2, k = still ? 1 : 1 - Math.exp(-dt * 2.4), w = this.want;
+    M.set(M.x + (w.swell - M.x) * k, M.y + (w.grey - M.y) * k, M.z + (w.night - M.z) * k);
+    W.set(W.x + (Math.cos(w.dir) - W.x) * k * 0.6, W.y + (Math.sin(w.dir) - W.y) * k * 0.6); if (W.lengthSq() < 0.05) W.set(Math.cos(w.dir), Math.sin(w.dir)); W.normalize();
+    u.uFlow.value.x = still ? 0 : (u.uFlow.value.x + dt * (0.5 + M.x * 0.9)) % 2000;
     for (const r of this.rips) if (r.w > 0) { r.z += dt; if (r.z > 3.2) r.w = 0; }
     const Z = this.zones;
     if (Z.length) {
